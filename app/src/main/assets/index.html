@@ -3,60 +3,216 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff5f7;font-family:sans-serif}
-#top{padding:14px;text-align:center;background:#ffe0e8;font-weight:bold;position:relative}
-#gear{position:absolute;right:14px;top:12px}
-#msgs{flex:1;overflow-y:auto;padding:12px}
-.m{max-width:78%;padding:10px 14px;border-radius:16px;margin:8px 0;line-height:1.5;white-space:pre-wrap;word-break:break-word}
-.me{background:#ff8fab;color:#fff;margin-left:auto}
-.ai{background:#fff;color:#333}
+#top{padding:10px 14px;background:rgba(255,224,232,.97);position:relative;display:flex;align-items:center;justify-content:center;min-height:56px}
+#ptitle{display:flex;align-items:center;gap:8px;font-weight:bold}
+#ptitle .av{width:32px;height:32px;font-size:15px}
+#gear{position:absolute;right:14px;top:16px}
+#redo{position:absolute;left:14px;top:16px}
+#msgs{flex:1;overflow-y:auto;padding:10px 12px;background-size:cover;background-position:center;background-repeat:no-repeat}
+.av{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;background:#ff8fab;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px}
+.row{display:flex;gap:8px;margin:12px 0;align-items:flex-start}
+.row.me{flex-direction:row-reverse}
+.col{max-width:72%;display:flex;flex-direction:column}
+.row.me .col{align-items:flex-end}
+.nm{font-size:12px;color:#666;margin:0 4px 3px}
+.m{padding:10px 14px;border-radius:16px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.me .m{background:#ff8fab;color:#fff}
+.ai .m{background:rgba(255,255,255,.92);color:#333}
 #bar{display:flex;gap:8px;padding:10px;background:#fff}
 #in{flex:1;border:1px solid #ffc2d1;border-radius:20px;padding:10px 14px;font-size:16px;outline:none}
-button{border:0;background:#ff8fab;color:#fff;border-radius:20px;padding:8px 18px;font-size:16px}
+button{border:0;background:#ff8fab;color:#fff;border-radius:20px;padding:8px 16px;font-size:15px;margin:2px 0}
 #set{display:none;position:absolute;inset:0;background:#fff;padding:16px;overflow:auto;z-index:9}
-#set input,#set textarea{width:100%;margin:6px 0 14px;padding:10px;font-size:15px;border:1px solid #ccc;border-radius:8px}
+#set input[type=text],#set input[type=password],#set textarea,#set select{width:100%;margin:6px 0 12px;padding:10px;font-size:15px;border:1px solid #ccc;border-radius:8px}
+.prow{display:flex;align-items:center;gap:10px;margin:6px 0 14px}
+#tip{color:#e0557a;font-size:14px;margin:6px 0;min-height:18px}
+#menu{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20;align-items:flex-end}
+#mbox{background:#fff;width:100%;padding:16px;border-radius:16px 16px 0 0}
+#mbox button{display:block;width:100%;margin:8px 0}
 </style></head><body>
-<div id="top">我的AI<span id="gear">⚙️</span></div>
+<div id="top"><span id="redo">🔄</span><div id="ptitle"></div><span id="gear">⚙️</span></div>
 <div id="msgs"></div>
 <div id="bar"><input id="in" placeholder="说点什么..."><button id="go">发送</button></div>
+
 <div id="set">
 <b>API Key</b><input id="k" type="password" placeholder="粘贴你的 DeepSeek Key">
-<b>模型名</b><input id="mo">
-<b>人设</b><textarea id="pe" rows="6"></textarea>
-<button id="save">保存</button> <button id="clr" style="background:#999">清空聊天记录</button>
+<b>模型名</b><input id="mo" type="text">
+<b>我的名字</b><input id="un" type="text" placeholder="对方怎么称呼你">
+<b>我的头像</b>
+<div class="prow"><span id="uprev"></span><button id="ub">从相册选择</button></div>
+<hr>
+<b>当前人设</b><select id="ps"></select>
+<button id="padd">新建人设</button> <button id="pdel" style="background:#999">删除当前人设</button>
+<div style="margin-top:10px"><b>人设名字</b><input id="pn" type="text"></div>
+<b>人设头像</b>
+<div class="prow"><span id="pprev"></span><button id="pb">从相册选择</button></div>
+<b>人设内容（性格、年龄、和你的关系、说话方式）</b><textarea id="pe" rows="7"></textarea>
+<label><input type="checkbox" id="seg"> 分段发送（一条一条冒出来）</label>
+<div style="margin-top:12px"><b>聊天背景</b><br>
+<button id="bgb">从相册选择</button> <button id="bgc" style="background:#999">清除背景</button></div>
+<input type="file" id="bgf" accept="image/*" style="display:none">
+<input type="file" id="paf" accept="image/*" style="display:none">
+<input type="file" id="uaf" accept="image/*" style="display:none">
+<div id="tip"></div>
+<button id="save">保存并返回</button> <button id="clr" style="background:#999">清空当前聊天</button>
 </div>
+
+<div id="menu"><div id="mbox">
+<button id="mrb">回溯到这里（删除这条及之后的内容）</button>
+<button id="mcl" style="background:#999">取消</button>
+</div></div>
+
 <script>
 const $=id=>document.getElementById(id);
-let S=JSON.parse(localStorage.getItem('s')||'{}');
-S.key=S.key||'';S.model=S.model||'deepseek-v4-flash';
-S.persona=S.persona||'你是一个温柔、自然的陪伴型AI，说话简短口语化。';
-let H=JSON.parse(localStorage.getItem('h')||'[]');
-const pending={};
-function add(t,c){const d=document.createElement('div');d.className='m '+c;d.textContent=t;$('msgs').appendChild(d);$('msgs').scrollTop=1e9;return d}
-H.forEach(m=>add(m.content,m.role==='user'?'me':'ai'));
-function saveH(){localStorage.setItem('h',JSON.stringify(H))}
+function ld(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+const DEF='你的名字叫林喻，男生。你是用户的陪伴型伴侣，说话自然、口语化，像真人发微信一样。（年龄、性格、和用户的关系，请在设置里继续补充）';
+const OLD='你是一个温柔、自然的陪伴型AI，说话简短口语化。';
+const SEGP='\n\n【输出格式】像真人发微信一样，把回复拆成2到5条简短的消息，每条之间只用 ||| 分隔，不要解释这个格式。';
+
+let S=ld('s',{});
+S.key=S.key||'';S.model=S.model||'deepseek-v4-flash';S.uname=S.uname||'';S.uav=S.uav||'';
+if(S.seg===undefined)S.seg=true;
+if(!S.personas||!S.personas.length){
+  S.personas=[{id:'p1',name:'林喻',prompt:(S.persona&&S.persona!==OLD)?S.persona:DEF,avatar:''}];S.cur='p1';
+  const oh=ld('h',null);if(oh)sv('h_p1',oh);
+}
+S.personas.forEach(p=>{
+  if(p.avatar===undefined)p.avatar='';
+  if(p.name==='默认'&&p.prompt===OLD){p.name='林喻';p.prompt=DEF}
+});
+if(!S.personas.some(p=>p.id===S.cur))S.cur=S.personas[0].id;
+sv('s',S);
+const cur=()=>S.personas.find(p=>p.id===S.cur);
+const uname=()=>S.uname||'我';
+let H=ld('h_'+S.cur,[]);
+const saveH=()=>sv('h_'+S.cur,H);
+let gen=0,menuIdx=-1;const pending={};
+
+function avEl(src,name){
+  if(src){const i=document.createElement('img');i.className='av';i.src=src;return i}
+  const d=document.createElement('div');d.className='av';d.textContent=(name||'?').slice(0,1);return d}
+function segs(t){const a=t.split('|||').map(x=>x.trim()).filter(x=>x);return a.length?a:[t]}
+function bind(d,i){d.onclick=()=>{menuIdx=i;$('menu').style.display='flex'}}
+function row(role,text,idx){
+  const me=role==='user';
+  const r=document.createElement('div');r.className='row '+(me?'me':'ai');
+  const nameT=me?uname():cur().name;
+  const av=avEl(me?S.uav:cur().avatar,nameT);
+  const col=document.createElement('div');col.className='col';
+  const nm=document.createElement('div');nm.className='nm';nm.textContent=nameT;
+  const b=document.createElement('div');b.className='m';b.textContent=text;
+  col.appendChild(nm);col.appendChild(b);r.appendChild(av);r.appendChild(col);
+  if(idx!==undefined)bind(b,idx);
+  $('msgs').appendChild(r);$('msgs').scrollTop=1e9;return b}
+function applyBg(){const b=ld('bg',null);$('msgs').style.backgroundImage=b?'url("'+b+'")':'none'}
+function setTitle(){
+  const t=$('ptitle');t.innerHTML='';
+  t.appendChild(avEl(cur().avatar,cur().name));
+  const s=document.createElement('span');s.textContent=cur().name;t.appendChild(s)}
+function render(){
+  gen++;$('msgs').innerHTML='';
+  H.forEach((m,i)=>{if(m.role==='user')row('user',m.content,i);else segs(m.content).forEach(t=>row('assistant',t,i))});
+  setTitle();applyBg()}
+
+function ask(){
+  const id=String(Date.now());pending[id]=row('assistant','...');
+  const sys=cur().prompt+(S.uname?'\n用户的名字叫'+S.uname+'。':'')+(S.seg?SEGP:'');
+  const body=JSON.stringify({model:S.model,messages:[{role:'system',content:sys}].concat(H.slice(-30))});
+  Android.send(id,body,S.key)}
 function send(){
   const t=$('in').value.trim();if(!t)return;
-  if(!S.key){alert('先点右上角 ⚙️ 填入 API Key');return}
-  $('in').value='';H.push({role:'user',content:t});saveH();add(t,'me');
-  const id=String(Date.now());pending[id]=add('...','ai');
-  const body=JSON.stringify({model:S.model,messages:[{role:'system',content:S.persona}].concat(H.slice(-30))});
-  Android.send(id,body,S.key);
-}
+  if(!S.key){row('assistant','先点右上角 ⚙️ 填入 API Key');return}
+  $('in').value='';H.push({role:'user',content:t});saveH();row('user',t,H.length-1);ask()}
+
 window.onReply=function(id,txt){
-  const b=pending[id];
+  const b=pending[id];delete pending[id];
+  if(!b||!b.isConnected)return;
   try{
     const j=JSON.parse(txt);
     if(j.error)throw new Error(typeof j.error==='string'?j.error:(j.error.message||'未知错误'));
     const r=j.choices[0].message.content;
-    b.textContent=r;H.push({role:'assistant',content:r});saveH();
+    H.push({role:'assistant',content:r});saveH();
+    const idx=H.length-1,g=gen,parts=S.seg?segs(r):[r];
+    b.textContent=parts[0];bind(b,idx);
+    let dl=0;
+    parts.slice(1).forEach(t=>{dl+=500+Math.min(t.length*40,1500);setTimeout(()=>{if(g===gen)row('assistant',t,idx)},dl)});
   }catch(e){
-    b.textContent='出错了：'+e.message;
-    if(H.length&&H[H.length-1].role==='user'){H.pop();saveH()}
+    const m=(H.length&&H[H.length-1].role==='user')?H.pop():null;saveH();render();
+    if(m)$('in').value=m.content;
+    row('assistant','出错了：'+e.message);
   }
 };
+
 $('go').onclick=send;
 $('in').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
-$('gear').onclick=()=>{$('k').value=S.key;$('mo').value=S.model;$('pe').value=S.persona;$('set').style.display='block'};
-$('save').onclick=()=>{S.key=$('k').value.trim();S.model=$('mo').value.trim();S.persona=$('pe').value;localStorage.setItem('s',JSON.stringify(S));$('set').style.display='none'};
-$('clr').onclick=()=>{H=[];saveH();$('msgs').innerHTML='';$('set').style.display='none'};
+$('redo').onclick=()=>{
+  if(!S.key||!H.length)return;
+  if(H[H.length-1].role==='assistant')H.pop();
+  saveH();render();ask()};
+$('mrb').onclick=()=>{
+  const m=H[menuIdx];$('menu').style.display='none';if(!m)return;
+  H=H.slice(0,menuIdx);saveH();render();
+  if(m.role==='user')$('in').value=m.content};
+$('mcl').onclick=()=>{$('menu').style.display='none'};
+
+function tip(t){$('tip').textContent=t}
+function showPrev(){
+  $('pprev').innerHTML='';$('pprev').appendChild(avEl(cur().avatar,cur().name));
+  $('uprev').innerHTML='';$('uprev').appendChild(avEl(S.uav,uname()))}
+function fillP(){$('pn').value=cur().name;$('pe').value=cur().prompt;showPrev()}
+function stash(){const p=cur();p.name=$('pn').value.trim()||'未命名';p.prompt=$('pe').value}
+function refreshPS(){
+  const s=$('ps');s.innerHTML='';
+  S.personas.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;s.appendChild(o)});
+  s.value=S.cur}
+$('gear').onclick=()=>{
+  $('k').value=S.key;$('mo').value=S.model;$('un').value=S.uname;$('seg').checked=S.seg;
+  tip('');refreshPS();fillP();$('set').style.display='block'};
+$('ps').onchange=()=>{stash();S.cur=$('ps').value;H=ld('h_'+S.cur,[]);refreshPS();fillP()};
+$('padd').onclick=()=>{
+  stash();const id='p'+Date.now();
+  S.personas.push({id:id,name:'新人设',prompt:DEF,avatar:''});S.cur=id;H=[];
+  refreshPS();fillP();tip('已新建，改好名字和内容后点保存')};
+$('pdel').onclick=()=>{
+  if(S.personas.length<2){tip('至少要留一个人设');return}
+  const old=S.cur;S.personas=S.personas.filter(p=>p.id!==old);
+  localStorage.removeItem('h_'+old);
+  S.cur=S.personas[0].id;H=ld('h_'+S.cur,[]);sv('s',S);
+  refreshPS();fillP();tip('已删除')};
+$('save').onclick=()=>{
+  stash();S.key=$('k').value.trim();S.model=$('mo').value.trim()||'deepseek-v4-flash';
+  S.uname=$('un').value.trim();S.seg=$('seg').checked;
+  sv('s',S);saveH();render();$('set').style.display='none'};
+$('clr').onclick=()=>{H=[];saveH();render();$('set').style.display='none'};
+
+function readImg(file,size,crop,cb){
+  const fr=new FileReader();
+  fr.onload=()=>{
+    const img=new Image();
+    img.onload=()=>{
+      const c=document.createElement('canvas'),x=c.getContext('2d');
+      if(crop){
+        c.width=c.height=size;const m=Math.min(img.width,img.height);
+        x.drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,size,size);
+      }else{
+        const sc=Math.min(1,size/Math.max(img.width,img.height));
+        c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+        x.drawImage(img,0,0,c.width,c.height);
+      }
+      cb(c.toDataURL('image/jpeg',0.85));
+    };
+    img.src=fr.result;
+  };
+  fr.readAsDataURL(file)}
+function hook(btn,inp,size,crop,done){
+  $(btn).onclick=()=>$(inp).click();
+  $(inp).onchange=function(){
+    const f=this.files[0];if(!f)return;
+    readImg(f,size,crop,done);this.value='';
+  }}
+hook('pb','paf',160,true,u=>{cur().avatar=u;sv('s',S);showPrev();tip('人设头像已更换')});
+hook('ub','uaf',160,true,u=>{S.uav=u;sv('s',S);showPrev();tip('我的头像已更换')});
+hook('bgb','bgf',1080,false,u=>{if(sv('bg',u)){applyBg();tip('背景已更换')}else tip('图片太大，存不下，换一张小一点的')});
+$('bgc').onclick=()=>{localStorage.removeItem('bg');applyBg();tip('已清除背景')};
+render();
 </script></body></html>
