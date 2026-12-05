@@ -26,12 +26,11 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build APK
-        run: gradle assembleDebug --no-daemon
+      - name: Restore keystore
+        run: base64 -d keystore.b64 > app/my.keystore
 
-      - name: Show generated APK
-        run: |
-          find app/build/outputs/apk -type f -name "*.apk" -ls
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon -Pvc=${{ github.run_number }}
 
       - name: Release APK
         uses: softprops/action-gh-release@v2
