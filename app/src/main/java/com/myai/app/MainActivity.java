@@ -66,37 +66,65 @@ public class MainActivity extends Activity {
         }
     }
 
+    String post(String url, String auth, String body, int readMs) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setRequestProperty("Authorization", "Bearer " + auth.trim());
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(readMs);
+            c.setDoOutput(true);
+            OutputStream o = c.getOutputStream();
+            o.write(body.getBytes("UTF-8"));
+            o.close();
+            int code = c.getResponseCode();
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            return read(in);
+        } catch (Exception e) {
+            try {
+                return new JSONObject().put("error", String.valueOf(e)).toString();
+            } catch (Exception x) {
+                return "{}";
+            }
+        }
+    }
+
     class Bridge {
         @JavascriptInterface
         public void send(final String id, final String body, final String key) {
             new Thread(new Runnable() {
                 public void run() {
-                    String out;
-                    try {
-                        HttpURLConnection c = (HttpURLConnection) new URL("https://api.deepseek.com/chat/completions").openConnection();
-                        c.setRequestMethod("POST");
-                        c.setRequestProperty("Content-Type", "application/json");
-                        c.setRequestProperty("Authorization", "Bearer " + key.trim());
-                        c.setConnectTimeout(20000);
-                        c.setReadTimeout(90000);
-                        c.setDoOutput(true);
-                        OutputStream o = c.getOutputStream();
-                        o.write(body.getBytes("UTF-8"));
-                        o.close();
-                        int code = c.getResponseCode();
-                        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-                        out = read(in);
-                    } catch (Exception e) {
-                        try {
-                            out = new JSONObject().put("error", String.valueOf(e)).toString();
-                        } catch (Exception x) {
-                            out = "{}";
-                        }
-                    }
-                    final String res = out;
+                    final String res = post("https://api.deepseek.com/chat/completions", key, body, 90000);
                     runOnUiThread(new Runnable() {
                         public void run() {
                             w.evaluateJavascript("onReply(" + JSONObject.quote(id) + "," + JSONObject.quote(res) + ")", null);
+                        }
+                    });
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void operit(final String id, final String token, final String task) {
+            new Thread(new Runnable() {
+                public void run() {
+                    String body;
+                    try {
+                        body = new JSONObject()
+                            .put("message", task)
+                            .put("response_mode", "sync")
+                            .put("show_floating", true)
+                            .put("initial_mode", "WINDOW")
+                            .put("return_tool_status", false)
+                            .toString();
+                    } catch (Exception e) {
+                        body = "{}";
+                    }
+                    final String res = post("http://127.0.0.1:8094/api/external-chat", token, body, 180000);
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            w.evaluateJavascript("onOperit(" + JSONObject.quote(id) + "," + JSONObject.quote(res) + ")", null);
                         }
                     });
                 }
