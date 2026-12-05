@@ -8,8 +8,21 @@ android {
         applicationId "com.myai.app"
         minSdk 24
         targetSdk 34
-        versionCode 1
+        versionCode (project.hasProperty('vc') ? project.property('vc').toInteger() : 1)
         versionName "1.0"
+    }
+    signingConfigs {
+        fixed {
+            storeFile file('my.keystore')
+            storePassword 'myai123456'
+            keyAlias 'myai'
+            keyPassword 'myai123456'
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.fixed
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
