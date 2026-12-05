@@ -1,0 +1,62 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff5f7;font-family:sans-serif}
+#top{padding:14px;text-align:center;background:#ffe0e8;font-weight:bold;position:relative}
+#gear{position:absolute;right:14px;top:12px}
+#msgs{flex:1;overflow-y:auto;padding:12px}
+.m{max-width:78%;padding:10px 14px;border-radius:16px;margin:8px 0;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.me{background:#ff8fab;color:#fff;margin-left:auto}
+.ai{background:#fff;color:#333}
+#bar{display:flex;gap:8px;padding:10px;background:#fff}
+#in{flex:1;border:1px solid #ffc2d1;border-radius:20px;padding:10px 14px;font-size:16px;outline:none}
+button{border:0;background:#ff8fab;color:#fff;border-radius:20px;padding:8px 18px;font-size:16px}
+#set{display:none;position:absolute;inset:0;background:#fff;padding:16px;overflow:auto;z-index:9}
+#set input,#set textarea{width:100%;margin:6px 0 14px;padding:10px;font-size:15px;border:1px solid #ccc;border-radius:8px}
+</style></head><body>
+<div id="top">我的AI<span id="gear">⚙️</span></div>
+<div id="msgs"></div>
+<div id="bar"><input id="in" placeholder="说点什么..."><button id="go">发送</button></div>
+<div id="set">
+<b>API Key</b><input id="k" type="password" placeholder="粘贴你的 DeepSeek Key">
+<b>模型名</b><input id="mo">
+<b>人设</b><textarea id="pe" rows="6"></textarea>
+<button id="save">保存</button> <button id="clr" style="background:#999">清空聊天记录</button>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let S=JSON.parse(localStorage.getItem('s')||'{}');
+S.key=S.key||'';S.model=S.model||'deepseek-v4-flash';
+S.persona=S.persona||'你是一个温柔、自然的陪伴型AI，说话简短口语化。';
+let H=JSON.parse(localStorage.getItem('h')||'[]');
+const pending={};
+function add(t,c){const d=document.createElement('div');d.className='m '+c;d.textContent=t;$('msgs').appendChild(d);$('msgs').scrollTop=1e9;return d}
+H.forEach(m=>add(m.content,m.role==='user'?'me':'ai'));
+function saveH(){localStorage.setItem('h',JSON.stringify(H))}
+function send(){
+  const t=$('in').value.trim();if(!t)return;
+  if(!S.key){alert('先点右上角 ⚙️ 填入 API Key');return}
+  $('in').value='';H.push({role:'user',content:t});saveH();add(t,'me');
+  const id=String(Date.now());pending[id]=add('...','ai');
+  const body=JSON.stringify({model:S.model,messages:[{role:'system',content:S.persona}].concat(H.slice(-30))});
+  Android.send(id,body,S.key);
+}
+window.onReply=function(id,txt){
+  const b=pending[id];
+  try{
+    const j=JSON.parse(txt);
+    if(j.error)throw new Error(typeof j.error==='string'?j.error:(j.error.message||'未知错误'));
+    const r=j.choices[0].message.content;
+    b.textContent=r;H.push({role:'assistant',content:r});saveH();
+  }catch(e){
+    b.textContent='出错了：'+e.message;
+    if(H.length&&H[H.length-1].role==='user'){H.pop();saveH()}
+  }
+};
+$('go').onclick=send;
+$('in').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+$('gear').onclick=()=>{$('k').value=S.key;$('mo').value=S.model;$('pe').value=S.persona;$('set').style.display='block'};
+$('save').onclick=()=>{S.key=$('k').value.trim();S.model=$('mo').value.trim();S.persona=$('pe').value;localStorage.setItem('s',JSON.stringify(S));$('set').style.display='none'};
+$('clr').onclick=()=>{H=[];saveH();$('msgs').innerHTML='';$('set').style.display='none'};
+</script></body></html>
