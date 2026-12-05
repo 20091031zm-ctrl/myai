@@ -252,3 +252,53 @@ hook('bgb','bgf',1080,false,u=>{if(sv('bg',u)){applyBg();tip('背景已更换')}
 $('bgc').onclick=()=>{localStorage.removeItem('bg');applyBg();tip('已清除背景')};
 render();
 </script></body></html>
+<script>
+(function(){
+const DT={h:340,s:100,l:78,glass:true};
+let T=Object.assign({},DT,ld('theme',{}));
+const st=document.createElement('style');document.head.appendChild(st);
+const hsl=(h,s,l,a)=>'hsl('+h+' '+s+'% '+l+'%'+(a===undefined?'':' / '+a)+')';
+function applyTheme(){
+  const h=T.h,s=T.s,l=T.l,main=hsl(h,s,l);
+  const topL=Math.min(95,l+14),bgL=Math.min(97,l+19);
+  let css='body{background:'+hsl(h,s,bgL)+'}'
+   +'#top{background:'+hsl(h,s,topL)+'}'
+   +'button{background:'+main+'}'
+   +'#in{border-color:'+hsl(h,s,Math.min(88,l+8))+'}'
+   +'.av{background:'+main+'}'
+   +'.me .m{background:'+main+';color:#fff}';
+  if(T.glass){
+    css+='.m{-webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%);border:1px solid rgba(255,255,255,.65);box-shadow:inset 0 1px 1px rgba(255,255,255,.8),0 6px 18px rgba(0,0,0,.10)}'
+     +'.me .m{background:linear-gradient(135deg,'+hsl(h,s,l,.8)+','+hsl(h,s,l,.5)+')}'
+     +'.ai .m{background:linear-gradient(135deg,rgba(255,255,255,.62),rgba(255,255,255,.28));color:#333}'
+     +'#top{background:'+hsl(h,s,topL,.72)+';-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}'
+     +'#bar{background:rgba(255,255,255,.7);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}';
+  }
+  st.textContent=css;
+  const p=document.getElementById('tpv');if(p)p.style.background=main;
+}
+const box=document.createElement('div');
+box.innerHTML='<b>主题颜色</b><div id="tpv" style="height:28px;border-radius:14px;margin:8px 0"></div>'
+ +'<div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)"></div>'
+ +'<div>色相<input type="range" id="th" min="0" max="360" style="width:100%"></div>'
+ +'<div>鲜艳度<input type="range" id="ts" min="10" max="100" style="width:100%"></div>'
+ +'<div>明暗<input type="range" id="tl" min="40" max="90" style="width:100%"></div>'
+ +'<div id="tsw" style="margin:8px 0"></div>'
+ +'<label><input type="checkbox" id="tg"> 液态玻璃气泡（配合聊天背景图更好看）</label><hr>';
+const anchor=document.getElementById('bgb').parentNode;
+anchor.parentNode.insertBefore(box,anchor);
+const g=id=>document.getElementById(id);
+function sync(){g('th').value=T.h;g('ts').value=T.s;g('tl').value=T.l;g('tg').checked=T.glass}
+function upd(){applyTheme();sv('theme',T)}
+g('th').oninput=()=>{T.h=+g('th').value;upd()};
+g('ts').oninput=()=>{T.s=+g('ts').value;upd()};
+g('tl').oninput=()=>{T.l=+g('tl').value;upd()};
+g('tg').onchange=()=>{T.glass=g('tg').checked;upd()};
+[[340,100,78],[210,90,75],[270,70,78],[150,55,65],[30,100,70],[0,0,62]].forEach(c=>{
+  const b=document.createElement('button');
+  b.style.cssText='width:30px;height:30px;padding:0;margin:0 8px 0 0;border-radius:50%;background:'+hsl(c[0],c[1],c[2]);
+  b.onclick=()=>{T.h=c[0];T.s=c[1];T.l=c[2];sync();upd()};
+  g('tsw').appendChild(b)});
+sync();applyTheme();
+})();
+</script>
