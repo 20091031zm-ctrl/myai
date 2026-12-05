@@ -47,6 +47,9 @@ button{border:0;background:#ff8fab;color:#fff;border-radius:20px;padding:8px 16p
 <div class="prow"><span id="pprev"></span><button id="pb">从相册选择</button></div>
 <b>人设内容（性格、年龄、和你的关系、说话方式）</b><textarea id="pe" rows="7"></textarea>
 <label><input type="checkbox" id="seg"> 分段发送（一条一条冒出来）</label>
+<hr>
+<label><input type="checkbox" id="opx"> 允许 AI 调用 Operit 操作手机（每次都会先问你）</label>
+<div style="margin-top:8px"><b>Operit Token</b><input id="ot" type="password" placeholder="从 Operit 的外部 HTTP 调用页面复制"></div>
 <div style="margin-top:12px"><b>聊天背景</b><br>
 <button id="bgb">从相册选择</button> <button id="bgc" style="background:#999">清除背景</button></div>
 <input type="file" id="bgf" accept="image/*" style="display:none">
@@ -68,9 +71,11 @@ function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch
 const DEF='你的名字叫林喻，男生。你是用户的陪伴型伴侣，说话自然、口语化，像真人发微信一样。（年龄、性格、和用户的关系，请在设置里继续补充）';
 const OLD='你是一个温柔、自然的陪伴型AI，说话简短口语化。';
 const SEGP='\n\n【输出格式】像真人发微信一样，把回复拆成2到5条简短的消息，每条之间只用 ||| 分隔，不要解释这个格式。';
+const OPP='\n\n【手机操作】你可以让手机助手Operit帮用户操作手机（如打开或关闭应用、改设置、查看屏幕）。需要时，在回复末尾另起一行写 [[操作:要它做的具体任务]]，一次只写一个，平时聊天不要写，不确定时先问用户。';
 
 let S=ld('s',{});
 S.key=S.key||'';S.model=S.model||'deepseek-v4-flash';S.uname=S.uname||'';S.uav=S.uav||'';
+S.optok=S.optok||'';if(S.opx===undefined)S.opx=false;
 if(S.seg===undefined)S.seg=true;
 if(!S.personas||!S.personas.length){
   S.personas=[{id:'p1',name:'林喻',prompt:(S.persona&&S.persona!==OLD)?S.persona:DEF,avatar:''}];S.cur='p1';
@@ -86,7 +91,7 @@ const cur=()=>S.personas.find(p=>p.id===S.cur);
 const uname=()=>S.uname||'我';
 let H=ld('h_'+S.cur,[]);
 const saveH=()=>sv('h_'+S.cur,H);
-let gen=0,menuIdx=-1;const pending={};
+let gen=0,menuIdx=-1;const pending={},opPending={};
 
 function avEl(src,name){
   if(src){const i=document.createElement('img');i.className='av';i.src=src;return i}
@@ -114,9 +119,34 @@ function render(){
   H.forEach((m,i)=>{if(m.role==='user')row('user',m.content,i);else segs(m.content).forEach(t=>row('assistant',t,i))});
   setTitle();applyBg()}
 
+function opCard(task){
+  const r=document.createElement('div');r.className='row ai';
+  const av=avEl(cur().avatar,cur().name);
+  const col=document.createElement('div');col.className='col';
+  const b=document.createElement('div');b.className='m';
+  const t=document.createElement('div');t.textContent=cur().name+' 想让 Operit 帮你：'+task;
+  const bt=document.createElement('div');
+  const ok=document.createElement('button');ok.textContent='允许';
+  const no=document.createElement('button');no.textContent='拒绝';no.style.background='#999';no.style.marginLeft='8px';
+  bt.appendChild(ok);bt.appendChild(no);b.appendChild(t);b.appendChild(bt);
+  col.appendChild(b);r.appendChild(av);r.appendChild(col);
+  $('msgs').appendChild(r);$('msgs').scrollTop=1e9;
+  no.onclick=()=>{t.textContent='已拒绝：'+task;bt.remove()};
+  ok.onclick=()=>{
+    if(!S.optok){t.textContent='还没填 Operit Token，请先去设置里填';bt.remove();return}
+    const id='o'+Date.now();opPending[id]=t;
+    t.textContent='Operit 执行中…（'+task+'）';bt.remove();
+    Android.operit(id,S.optok,task)}}
+window.onOperit=function(id,txt){
+  const t=opPending[id];delete opPending[id];if(!t)return;
+  let m=txt;
+  try{const j=JSON.parse(txt);m=j.ai_response||j.error||txt;if(j.success===false&&j.error)m='失败：'+j.error}catch(e){}
+  t.textContent='Operit：'+String(m).slice(0,500);
+  $('msgs').scrollTop=1e9};
+
 function ask(){
   const id=String(Date.now());pending[id]=row('assistant','...');
-  const sys=cur().prompt+(S.uname?'\n用户的名字叫'+S.uname+'。':'')+(S.seg?SEGP:'');
+  const sys=cur().prompt+(S.uname?'\n用户的名字叫'+S.uname+'。':'')+(S.seg?SEGP:'')+(S.opx?OPP:'');
   const body=JSON.stringify({model:S.model,messages:[{role:'system',content:sys}].concat(H.slice(-30))});
   Android.send(id,body,S.key)}
 function send(){
@@ -130,12 +160,16 @@ window.onReply=function(id,txt){
   try{
     const j=JSON.parse(txt);
     if(j.error)throw new Error(typeof j.error==='string'?j.error:(j.error.message||'未知错误'));
-    const r=j.choices[0].message.content;
+    const raw=j.choices[0].message.content;
+    let task=null;
+    const clean=raw.replace(/\[\[操作[:：]([\s\S]*?)\]\]/,(m,x)=>{task=x.trim();return ''}).trim();
+    const r=clean||'好的';
     H.push({role:'assistant',content:r});saveH();
     const idx=H.length-1,g=gen,parts=S.seg?segs(r):[r];
     b.textContent=parts[0];bind(b,idx);
     let dl=0;
     parts.slice(1).forEach(t=>{dl+=500+Math.min(t.length*40,1500);setTimeout(()=>{if(g===gen)row('assistant',t,idx)},dl)});
+    if(task&&S.opx)setTimeout(()=>{if(g===gen)opCard(task)},dl+400);
   }catch(e){
     const m=(H.length&&H[H.length-1].role==='user')?H.pop():null;saveH();render();
     if(m)$('in').value=m.content;
@@ -167,6 +201,7 @@ function refreshPS(){
   s.value=S.cur}
 $('gear').onclick=()=>{
   $('k').value=S.key;$('mo').value=S.model;$('un').value=S.uname;$('seg').checked=S.seg;
+  $('opx').checked=S.opx;$('ot').value=S.optok;
   tip('');refreshPS();fillP();$('set').style.display='block'};
 $('ps').onchange=()=>{stash();S.cur=$('ps').value;H=ld('h_'+S.cur,[]);refreshPS();fillP()};
 $('padd').onclick=()=>{
@@ -182,6 +217,7 @@ $('pdel').onclick=()=>{
 $('save').onclick=()=>{
   stash();S.key=$('k').value.trim();S.model=$('mo').value.trim()||'deepseek-v4-flash';
   S.uname=$('un').value.trim();S.seg=$('seg').checked;
+  S.opx=$('opx').checked;S.optok=$('ot').value.trim();
   sv('s',S);saveH();render();$('set').style.display='none'};
 $('clr').onclick=()=>{H=[];saveH();render();$('set').style.display='none'};
 
