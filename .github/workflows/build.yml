@@ -26,6 +26,19 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Make keystore if missing
+        run: |
+          if [ ! -f keystore.b64 ]; then
+            keytool -genkeypair -keystore my.keystore -alias myai -keyalg RSA -keysize 2048 -validity 36500 -storepass myai123456 -keypass myai123456 -dname "CN=myai"
+            base64 -w0 my.keystore > keystore.b64
+            rm my.keystore
+            git config user.name github-actions
+            git config user.email actions@github.com
+            git add keystore.b64
+            git commit -m "add keystore"
+            git push origin HEAD:main
+          fi
+
       - name: Restore keystore
         run: base64 -d keystore.b64 > app/my.keystore
 
