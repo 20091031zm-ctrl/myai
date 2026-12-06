@@ -7,6 +7,7 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff5f7
 #ptitle{display:flex;align-items:center;gap:8px;font-weight:bold}
 #ptitle .av{width:32px;height:32px;font-size:15px}
 #gear{position:absolute;right:14px;top:16px}
+#gm{position:absolute;right:54px;top:16px}
 #redo{position:absolute;left:14px;top:16px}
 #msgs{flex:1;overflow-y:auto;padding:10px 12px;background-size:cover;background-position:center;background-repeat:no-repeat}
 .av{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none;background:#ff8fab;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px}
@@ -16,6 +17,8 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff5f7
 .row.me .col{align-items:flex-end}
 .nm{font-size:12px;color:#666;margin:0 4px 3px}
 .m{padding:10px 14px;border-radius:16px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.tm{font-size:11px;color:#999;margin:3px 6px 0}
+.tm:empty{display:none}
 .me .m{background:#ff8fab;color:#fff}
 .ai .m{background:rgba(255,255,255,.92);color:#333}
 #bar{display:flex;gap:8px;padding:10px;background:#fff}
@@ -28,8 +31,10 @@ button{border:0;background:#ff8fab;color:#fff;border-radius:20px;padding:8px 16p
 #menu{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20;align-items:flex-end}
 #mbox{background:#fff;width:100%;padding:16px;border-radius:16px 16px 0 0}
 #mbox button{display:block;width:100%;margin:8px 0}
-</style></head><body>
-<div id="top"><span id="redo">🔄</span><div id="ptitle"></div><span id="gear">⚙️</span></div>
+#gov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;align-items:center;justify-content:center}
+</style>
+<style id="thm"></style></head><body>
+<div id="top"><span id="redo">🔄</span><div id="ptitle"></div><span id="gm">🎮</span><span id="gear">⚙️</span></div>
 <div id="msgs"></div>
 <div id="bar"><input id="in" placeholder="说点什么..."><button id="go">发送</button></div>
 
@@ -46,10 +51,24 @@ button{border:0;background:#ff8fab;color:#fff;border-radius:20px;padding:8px 16p
 <b>人设头像</b>
 <div class="prow"><span id="pprev"></span><button id="pb">从相册选择</button></div>
 <b>人设内容（性格、年龄、和你的关系、说话方式）</b><textarea id="pe" rows="7"></textarea>
-<label><input type="checkbox" id="seg"> 分段发送（一条一条冒出来）</label>
+<b>长期记忆</b> <span style="font-size:12px;color:#888">（聊久了会自动整理，也可以自己改）</span>
+<textarea id="mt" rows="6"></textarea>
+<button id="msum">AI 增强记忆（立即整理）</button>
+<hr>
+<label><input type="checkbox" id="seg"> 分段发送（一条一条冒出来）</label><br>
+<label><input type="checkbox" id="px"> 允许 AI 主动发消息（App 开着时，沉默一阵后它会找你）</label>
+<div>沉默多少分钟后（至少 5）<input id="pm" type="text"></div>
 <hr>
 <label><input type="checkbox" id="opx"> 允许 AI 调用 Operit 操作手机（每次都会先问你）</label>
 <div style="margin-top:8px"><b>Operit Token</b><input id="ot" type="password" placeholder="从 Operit 的外部 HTTP 调用页面复制"></div>
+<hr>
+<b>主题颜色</b><div id="tpv" style="height:28px;border-radius:14px;margin:8px 0"></div>
+<div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)"></div>
+<div>色相<input type="range" id="th" min="0" max="360" style="width:100%"></div>
+<div>鲜艳度<input type="range" id="ts" min="10" max="100" style="width:100%"></div>
+<div>明暗<input type="range" id="tl" min="40" max="90" style="width:100%"></div>
+<div id="tsw" style="margin:8px 0"></div>
+<label><input type="checkbox" id="tg"> 液态玻璃气泡（配合聊天背景图更好看）</label>
 <div style="margin-top:12px"><b>聊天背景</b><br>
 <button id="bgb">从相册选择</button> <button id="bgc" style="background:#999">清除背景</button></div>
 <input type="file" id="bgf" accept="image/*" style="display:none">
@@ -64,41 +83,76 @@ button{border:0;background:#ff8fab;color:#fff;border-radius:20px;padding:8px 16p
 <button id="mcl" style="background:#999">取消</button>
 </div></div>
 
+<div id="gov"><div style="background:#fff;border-radius:18px;padding:18px;width:min(92vw,360px);text-align:center">
+<div id="gt" style="font-weight:bold;margin-bottom:6px"></div>
+<div id="gb" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0"></div>
+<div><select id="gd" style="padding:8px;border-radius:8px"><option value="0">简单</option><option value="1" selected>普通</option><option value="2">困难</option></select>
+<button id="gn">再来一局</button> <button id="gx" style="background:#999">关闭</button></div></div></div>
+
 <script>
 const $=id=>document.getElementById(id);
 function ld(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
 function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
-const DEF='你的名字叫林喻，男生。你是用户的陪伴型伴侣，说话自然、口语化，像真人发微信一样。（年龄、性格、和用户的关系，请在设置里继续补充）';
+const GEN='你是一个友好、自然的陪伴型AI，说话简短口语化。（可以在设置里给我起名字，写上性格和设定）';
 const OLD='你是一个温柔、自然的陪伴型AI，说话简短口语化。';
 const SEGP='\n\n【输出格式】像真人发微信一样，把回复拆成2到5条简短的消息，每条之间只用 ||| 分隔，不要解释这个格式。';
 const OPP='\n\n【手机操作】你可以让手机助手Operit帮用户操作手机（如打开或关闭应用、改设置、查看屏幕）。需要时，在回复末尾另起一行写 [[操作:要它做的具体任务]]，一次只写一个，平时聊天不要写，不确定时先问用户。';
+const TNOTE='\n\n【时间感知】用户每条消息开头方括号里是发送时间（含星期和时段，隔了很久会注明距上条消息过了多久），只供你判断时间和间隔，回复里不要写出时间戳。请结合时间自然地说话，比如深夜提醒早点睡、隔了很久要有久别重逢的感觉，不要每句话都提时间。';
+const PROP='\n\n【主动发消息】这次不是用户找你，是你主动给用户发消息。根据现在的时间、你们最近聊的内容和你记得的事，自然地找个话头（问候、关心、分享、追问之前提到的事都行），说1到3条简短的话，不要说你是被系统触发的，也不要写时间戳。';
+const DOW='日一二三四五六';
 
 let S=ld('s',{});
 S.key=S.key||'';S.model=S.model||'deepseek-v4-flash';S.uname=S.uname||'';S.uav=S.uav||'';
 S.optok=S.optok||'';if(S.opx===undefined)S.opx=false;
 if(S.seg===undefined)S.seg=true;
+if(S.pro===undefined)S.pro=false;
+S.proMin=S.proMin||30;
 if(!S.personas||!S.personas.length){
-  S.personas=[{id:'p1',name:'林喻',prompt:(S.persona&&S.persona!==OLD)?S.persona:DEF,avatar:''}];S.cur='p1';
+  S.personas=[{id:'p1',name:'小助手',prompt:(S.persona&&S.persona!==OLD)?S.persona:GEN,avatar:'',mem:'',sumUpTo:0}];S.cur='p1';
   const oh=ld('h',null);if(oh)sv('h_p1',oh);
 }
 S.personas.forEach(p=>{
   if(p.avatar===undefined)p.avatar='';
-  if(p.name==='默认'&&p.prompt===OLD){p.name='林喻';p.prompt=DEF}
+  if(p.mem===undefined)p.mem='';
+  if(!p.sumUpTo)p.sumUpTo=0;
+  if(p.name==='默认'&&p.prompt===OLD){p.name='小助手';p.prompt=GEN}
 });
 if(!S.personas.some(p=>p.id===S.cur))S.cur=S.personas[0].id;
 sv('s',S);
+let T=Object.assign({h:340,s:100,l:78,glass:true},ld('theme',{}));
 const cur=()=>S.personas.find(p=>p.id===S.cur);
 const uname=()=>S.uname||'我';
 let H=ld('h_'+S.cur,[]);
 const saveH=()=>sv('h_'+S.cur,H);
 let gen=0,menuIdx=-1;const pending={},opPending={};
 
+const pad=n=>(n<10?'0':'')+n;
+const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+const dayOf=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();
+function fmt(t){
+  const d=new Date(t),n=new Date(),k=Math.round((dayOf(n)-dayOf(d))/864e5);
+  if(k===0)return hm(d);
+  if(k===1)return '昨天 '+hm(d);
+  if(k===2)return '前天 '+hm(d);
+  const y=d.getFullYear()===n.getFullYear()?'':d.getFullYear()+'年';
+  return y+(d.getMonth()+1)+'月'+d.getDate()+'日 '+hm(d)}
+function full(t){const d=new Date(t);return d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日 '+hm(d)}
+function period(d){const h=d.getHours();return h<5?'凌晨':h<9?'早上':h<12?'上午':h<14?'中午':h<18?'下午':h<23?'晚上':'深夜'}
+function human(ms){
+  const m=Math.round(ms/60000);
+  if(m<60)return m+'分钟';
+  const h=Math.floor(m/60);
+  if(h<24)return h+'小时'+(m%60?(m%60)+'分钟':'');
+  const dd=Math.floor(h/24);
+  return dd+'天'+(h%24?(h%24)+'小时':'')}
+function memInfo(){const p=cur();return p.mem?'\n\n【你记得的关于用户和你们过去的事（长期记忆，请自然运用，不要生硬复述）】\n'+p.mem:''}
+
 function avEl(src,name){
   if(src){const i=document.createElement('img');i.className='av';i.src=src;return i}
   const d=document.createElement('div');d.className='av';d.textContent=(name||'?').slice(0,1);return d}
 function segs(t){const a=t.split('|||').map(x=>x.trim()).filter(x=>x);return a.length?a:[t]}
 function bind(d,i){d.onclick=()=>{menuIdx=i;$('menu').style.display='flex'}}
-function row(role,text,idx){
+function row(role,text,idx,t){
   const me=role==='user';
   const r=document.createElement('div');r.className='row '+(me?'me':'ai');
   const nameT=me?uname():cur().name;
@@ -106,7 +160,10 @@ function row(role,text,idx){
   const col=document.createElement('div');col.className='col';
   const nm=document.createElement('div');nm.className='nm';nm.textContent=nameT;
   const b=document.createElement('div');b.className='m';b.textContent=text;
-  col.appendChild(nm);col.appendChild(b);r.appendChild(av);r.appendChild(col);
+  const tm=document.createElement('div');tm.className='tm';tm.textContent=t?fmt(t):'';
+  b._tm=tm;
+  col.appendChild(nm);col.appendChild(b);col.appendChild(tm);
+  r.appendChild(av);r.appendChild(col);
   if(idx!==undefined)bind(b,idx);
   $('msgs').appendChild(r);$('msgs').scrollTop=1e9;return b}
 function applyBg(){const b=ld('bg',null);$('msgs').style.backgroundImage=b?'url("'+b+'")':'none'}
@@ -116,8 +173,32 @@ function setTitle(){
   const s=document.createElement('span');s.textContent=cur().name;t.appendChild(s)}
 function render(){
   gen++;$('msgs').innerHTML='';
-  H.forEach((m,i)=>{if(m.role==='user')row('user',m.content,i);else segs(m.content).forEach(t=>row('assistant',t,i))});
+  H.forEach((m,i)=>{if(m.role==='user')row('user',m.content,i,m.t);else segs(m.content).forEach(t=>row('assistant',t,i,m.t))});
   setTitle();applyBg()}
+
+const hsl=(h,s,l,a)=>'hsl('+h+' '+s+'% '+l+'%'+(a===undefined?'':' / '+a)+')';
+function applyTheme(){
+  const h=T.h,s=T.s,l=T.l,main=hsl(h,s,l);
+  const topL=Math.min(95,l+14),bgL=Math.min(97,l+19);
+  let css='body{background:'+hsl(h,s,bgL)+'}#top{background:'+hsl(h,s,topL)+'}button{background:'+main+'}#in{border-color:'+hsl(h,s,Math.min(88,l+8))+'}.av{background:'+main+'}.me .m{background:'+main+';color:#fff}';
+  if(T.glass){
+    css+='.m{-webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%);border:1px solid rgba(255,255,255,.65);box-shadow:inset 0 1px 1px rgba(255,255,255,.8),0 6px 18px rgba(0,0,0,.10)}'
+     +'.me .m{background:linear-gradient(135deg,'+hsl(h,s,l,.8)+','+hsl(h,s,l,.5)+')}'
+     +'.ai .m{background:linear-gradient(135deg,rgba(255,255,255,.62),rgba(255,255,255,.28));color:#333}'
+     +'#top{background:'+hsl(h,s,topL,.72)+';-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}'
+     +'#bar{background:rgba(255,255,255,.7);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}'}
+  $('thm').textContent=css;$('tpv').style.background=main}
+function syncT(){$('th').value=T.h;$('ts').value=T.s;$('tl').value=T.l;$('tg').checked=T.glass}
+function updT(){applyTheme();sv('theme',T)}
+$('th').oninput=()=>{T.h=+$('th').value;updT()};
+$('ts').oninput=()=>{T.s=+$('ts').value;updT()};
+$('tl').oninput=()=>{T.l=+$('tl').value;updT()};
+$('tg').onchange=()=>{T.glass=$('tg').checked;updT()};
+[[340,100,78],[210,90,75],[270,70,78],[150,55,65],[30,100,70],[0,0,62]].forEach(c=>{
+  const b=document.createElement('button');
+  b.style.cssText='width:30px;height:30px;padding:0;margin:0 8px 0 0;border-radius:50%;background:'+hsl(c[0],c[1],c[2]);
+  b.onclick=()=>{T.h=c[0];T.s=c[1];T.l=c[2];syncT();updT()};
+  $('tsw').appendChild(b)});
 
 function opCard(task){
   const r=document.createElement('div');r.className='row ai';
@@ -144,48 +225,117 @@ window.onOperit=function(id,txt){
   t.textContent='Operit：'+String(m).slice(0,500);
   $('msgs').scrollTop=1e9};
 
+function buildMsgs(extra){
+  const p=cur(),from=Math.min(p.sumUpTo||0,H.length),start=Math.max(from,H.length-80);
+  const now=new Date();
+  const sys=p.prompt+(S.uname?'\n用户的名字叫'+S.uname+'。':'')+(S.seg?SEGP:'')+(S.opx?OPP:'')+TNOTE+'\n现在是'+full(now.getTime())+' 星期'+DOW[now.getDay()]+' '+period(now)+'。'+memInfo()+(extra||'');
+  const msgs=[{role:'system',content:sys}];
+  for(let i=start;i<H.length;i++){
+    const m=H[i];
+    if(msgs.length<2&&m.role!=='user')continue;
+    let c=m.content;
+    if(m.role==='user'&&m.t){
+      const d=new Date(m.t);
+      let tag=full(m.t)+' 星期'+DOW[d.getDay()]+' '+period(d);
+      const pv=H[i-1];
+      if(pv&&pv.t&&m.t-pv.t>600000)tag+='，距上条消息已过'+human(m.t-pv.t);
+      c='['+tag+'] '+c}
+    msgs.push({role:m.role,content:c})}
+  return msgs}
 function ask(){
   const id=String(Date.now());pending[id]=row('assistant','...');
-  const sys=cur().prompt+(S.uname?'\n用户的名字叫'+S.uname+'。':'')+(S.seg?SEGP:'')+(S.opx?OPP:'');
-  const body=JSON.stringify({model:S.model,messages:[{role:'system',content:sys}].concat(H.slice(-30))});
-  Android.send(id,body,S.key)}
+  Android.send(id,JSON.stringify({model:S.model,messages:buildMsgs()}),S.key)}
 function send(){
   const t=$('in').value.trim();if(!t)return;
   if(!S.key){row('assistant','先点右上角 ⚙️ 填入 API Key');return}
-  $('in').value='';H.push({role:'user',content:t});saveH();row('user',t,H.length-1);ask()}
+  const now=Date.now();
+  $('in').value='';H.push({role:'user',content:t,t:now});saveH();row('user',t,H.length-1,now);ask()}
+
+let busyMem=null;
+function summarize(force){
+  if(busyMem){if(force)tip('正在整理中…');return}
+  if(!S.key){if(force)tip('先填 API Key');return}
+  const p=cur(),from=Math.min(p.sumUpTo||0,H.length);
+  let to=force?Math.max(from,H.length-10):H.length-30;
+  to=Math.min(to,from+120);
+  if(to-from<(force?4:20)){if(force)tip('最近没有需要整理的新内容');return}
+  const seg=H.slice(from,to).map(m=>(m.t?'['+full(m.t)+'] ':'')+(m.role==='user'?uname():p.name)+'：'+m.content.replace(/\|\|\|/g,' ')).join('\n');
+  const q='你是记忆整理员。下面有【已有记忆】和【新的聊天记录】，请合并成一份新的长期记忆。要求：用第三人称写成简洁的要点列表；保留用户的称呼、喜好、重要的事和日期、承诺和约定、情绪状态、关系的变化；去掉闲聊废话；总长度不超过800字；只输出记忆内容本身，不要解释。\n\n【已有记忆】\n'+(p.mem||'（暂无）')+'\n\n【新的聊天记录】\n'+seg;
+  busyMem={pid:p.id,to:to};
+  Android.send('mem'+Date.now(),JSON.stringify({model:S.model,messages:[{role:'user',content:q}]}),S.key);
+  if(force)tip('正在整理…')}
+function auto(){const p=cur();if(H.length-Math.min(p.sumUpTo||0,H.length)>70)summarize(false)}
+function memDone(txt){
+  const b=busyMem;busyMem=null;if(!b)return;
+  try{
+    const j=JSON.parse(txt);
+    if(j.error)throw new Error('e');
+    const r=String(j.choices[0].message.content||'').trim();
+    if(!r)throw new Error('e');
+    const p=S.personas.find(x=>x.id===b.pid);if(!p)return;
+    p.mem=r;p.sumUpTo=b.to;sv('s',S);
+    if($('set').style.display==='block'&&S.cur===b.pid){$('mt').value=r;tip('记忆已整理')}
+    setTimeout(auto,500);
+  }catch(e){if($('set').style.display==='block')tip('整理失败，之后会自动再试')}}
 
 window.onReply=function(id,txt){
+  if(String(id).indexOf('mem')===0){memDone(txt);return}
+  const isP=String(id).indexOf('pro')===0;
   const b=pending[id];delete pending[id];
   if(!b||!b.isConnected)return;
   try{
     const j=JSON.parse(txt);
     if(j.error)throw new Error(typeof j.error==='string'?j.error:(j.error.message||'未知错误'));
-    const raw=j.choices[0].message.content;
+    let raw=String(j.choices[0].message.content||'');
+    raw=raw.replace(/(^|\|\|\|)\s*\[[^\]\n]*\d{1,2}:\d{2}[^\]\n]*\]\s*/g,'$1');
     let task=null;
     const clean=raw.replace(/\[\[操作[:：]([\s\S]*?)\]\]/,(m,x)=>{task=x.trim();return ''}).trim();
     const r=clean||'好的';
-    H.push({role:'assistant',content:r});saveH();
-    const idx=H.length-1,g=gen,parts=S.seg?segs(r):[r];
-    b.textContent=parts[0];bind(b,idx);
+    const now=Date.now();
+    H.push({role:'assistant',content:r,t:now,p:isP||undefined});saveH();
+    const idx=H.length-1,g2=gen,parts=S.seg?segs(r):[r];
+    b.textContent=parts[0];bind(b,idx);if(b._tm)b._tm.textContent=fmt(now);
     let dl=0;
-    parts.slice(1).forEach(t=>{dl+=500+Math.min(t.length*40,1500);setTimeout(()=>{if(g===gen)row('assistant',t,idx)},dl)});
-    if(task&&S.opx)setTimeout(()=>{if(g===gen)opCard(task)},dl+400);
+    parts.slice(1).forEach(t=>{dl+=500+Math.min(t.length*40,1500);setTimeout(()=>{if(g2===gen)row('assistant',t,idx,now)},dl)});
+    if(task&&S.opx)setTimeout(()=>{if(g2===gen)opCard(task)},dl+400);
+    setTimeout(auto,1500);
   }catch(e){
+    if(isP){const rw=b.closest('.row');if(rw)rw.remove();return}
     const m=(H.length&&H[H.length-1].role==='user')?H.pop():null;saveH();render();
     if(m)$('in').value=m.content;
-    row('assistant','出错了：'+e.message);
-  }
+    row('assistant','出错了：'+e.message)}
 };
+
+let proTry=0;
+function checkPro(){
+  if(!S.pro||!S.key||document.visibilityState!=='visible')return;
+  if($('set').style.display==='block'||Object.keys(pending).length)return;
+  const last=H[H.length-1];
+  if(!last||last.role!=='assistant'||last.p||!last.t)return;
+  const now=Date.now();
+  if(new Date().getHours()<7)return;
+  if(now-last.t<S.proMin*60000||now-proTry<300000)return;
+  proTry=now;
+  const id='pro'+now;
+  pending[id]=row('assistant','...');
+  const msgs=buildMsgs(PROP);
+  msgs.push({role:'user',content:'[系统：现在是'+full(now)+'，距离上次聊天已过'+human(now-last.t)+'。请你主动发起一个话题。]'});
+  Android.send(id,JSON.stringify({model:S.model,messages:msgs}),S.key)}
+setInterval(checkPro,30000);
+setTimeout(checkPro,3000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(checkPro,1500)});
 
 $('go').onclick=send;
 $('in').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
 $('redo').onclick=()=>{
-  if(!S.key||!H.length)return;
+  if(!S.key||!H.length||Object.keys(pending).length)return;
   if(H[H.length-1].role==='assistant')H.pop();
   saveH();render();ask()};
 $('mrb').onclick=()=>{
   const m=H[menuIdx];$('menu').style.display='none';if(!m)return;
-  H=H.slice(0,menuIdx);saveH();render();
+  H=H.slice(0,menuIdx);
+  if((cur().sumUpTo||0)>H.length)cur().sumUpTo=H.length;
+  sv('s',S);saveH();render();
   if(m.role==='user')$('in').value=m.content};
 $('mcl').onclick=()=>{$('menu').style.display='none'};
 
@@ -193,20 +343,21 @@ function tip(t){$('tip').textContent=t}
 function showPrev(){
   $('pprev').innerHTML='';$('pprev').appendChild(avEl(cur().avatar,cur().name));
   $('uprev').innerHTML='';$('uprev').appendChild(avEl(S.uav,uname()))}
-function fillP(){$('pn').value=cur().name;$('pe').value=cur().prompt;showPrev()}
-function stash(){const p=cur();p.name=$('pn').value.trim()||'未命名';p.prompt=$('pe').value}
+function fillP(){$('pn').value=cur().name;$('pe').value=cur().prompt;$('mt').value=cur().mem||'';showPrev()}
+function stash(){const p=cur();p.name=$('pn').value.trim()||'未命名';p.prompt=$('pe').value;p.mem=$('mt').value}
 function refreshPS(){
   const s=$('ps');s.innerHTML='';
   S.personas.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;s.appendChild(o)});
   s.value=S.cur}
 $('gear').onclick=()=>{
   $('k').value=S.key;$('mo').value=S.model;$('un').value=S.uname;$('seg').checked=S.seg;
+  $('px').checked=S.pro;$('pm').value=S.proMin;
   $('opx').checked=S.opx;$('ot').value=S.optok;
-  tip('');refreshPS();fillP();$('set').style.display='block'};
+  syncT();tip('');refreshPS();fillP();$('set').style.display='block'};
 $('ps').onchange=()=>{stash();S.cur=$('ps').value;H=ld('h_'+S.cur,[]);refreshPS();fillP()};
 $('padd').onclick=()=>{
   stash();const id='p'+Date.now();
-  S.personas.push({id:id,name:'新人设',prompt:DEF,avatar:''});S.cur=id;H=[];
+  S.personas.push({id:id,name:'新人设',prompt:GEN,avatar:'',mem:'',sumUpTo:0});S.cur=id;H=[];
   refreshPS();fillP();tip('已新建，改好名字和内容后点保存')};
 $('pdel').onclick=()=>{
   if(S.personas.length<2){tip('至少要留一个人设');return}
@@ -214,12 +365,14 @@ $('pdel').onclick=()=>{
   localStorage.removeItem('h_'+old);
   S.cur=S.personas[0].id;H=ld('h_'+S.cur,[]);sv('s',S);
   refreshPS();fillP();tip('已删除')};
+$('msum').onclick=()=>{stash();summarize(true)};
 $('save').onclick=()=>{
   stash();S.key=$('k').value.trim();S.model=$('mo').value.trim()||'deepseek-v4-flash';
   S.uname=$('un').value.trim();S.seg=$('seg').checked;
+  S.pro=$('px').checked;S.proMin=Math.max(5,parseInt($('pm').value)||30);
   S.opx=$('opx').checked;S.optok=$('ot').value.trim();
   sv('s',S);saveH();render();$('set').style.display='none'};
-$('clr').onclick=()=>{H=[];saveH();render();$('set').style.display='none'};
+$('clr').onclick=()=>{H=[];cur().sumUpTo=0;sv('s',S);saveH();render();$('set').style.display='none'};
 
 function readImg(file,size,crop,cb){
   const fr=new FileReader();
@@ -235,115 +388,31 @@ function readImg(file,size,crop,cb){
         c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
         x.drawImage(img,0,0,c.width,c.height);
       }
-      cb(c.toDataURL('image/jpeg',0.85));
-    };
-    img.src=fr.result;
-  };
+      cb(c.toDataURL('image/jpeg',0.85))};
+    img.src=fr.result};
   fr.readAsDataURL(file)}
 function hook(btn,inp,size,crop,done){
   $(btn).onclick=()=>$(inp).click();
   $(inp).onchange=function(){
     const f=this.files[0];if(!f)return;
-    readImg(f,size,crop,done);this.value='';
-  }}
+    readImg(f,size,crop,done);this.value=''}}
 hook('pb','paf',160,true,u=>{cur().avatar=u;sv('s',S);showPrev();tip('人设头像已更换')});
 hook('ub','uaf',160,true,u=>{S.uav=u;sv('s',S);showPrev();tip('我的头像已更换')});
 hook('bgb','bgf',1080,false,u=>{if(sv('bg',u)){applyBg();tip('背景已更换')}else tip('图片太大，存不下，换一张小一点的')});
 $('bgc').onclick=()=>{localStorage.removeItem('bg');applyBg();tip('已清除背景')};
-render();
-</script></body></html>
-<script>
-(function(){
-const DT={h:340,s:100,l:78,glass:true};
-let T=Object.assign({},DT,ld('theme',{}));
-const st=document.createElement('style');document.head.appendChild(st);
-const hsl=(h,s,l,a)=>'hsl('+h+' '+s+'% '+l+'%'+(a===undefined?'':' / '+a)+')';
-function applyTheme(){
-  const h=T.h,s=T.s,l=T.l,main=hsl(h,s,l);
-  const topL=Math.min(95,l+14),bgL=Math.min(97,l+19);
-  let css='body{background:'+hsl(h,s,bgL)+'}'
-   +'#top{background:'+hsl(h,s,topL)+'}'
-   +'button{background:'+main+'}'
-   +'#in{border-color:'+hsl(h,s,Math.min(88,l+8))+'}'
-   +'.av{background:'+main+'}'
-   +'.me .m{background:'+main+';color:#fff}';
-  if(T.glass){
-    css+='.m{-webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%);border:1px solid rgba(255,255,255,.65);box-shadow:inset 0 1px 1px rgba(255,255,255,.8),0 6px 18px rgba(0,0,0,.10)}'
-     +'.me .m{background:linear-gradient(135deg,'+hsl(h,s,l,.8)+','+hsl(h,s,l,.5)+')}'
-     +'.ai .m{background:linear-gradient(135deg,rgba(255,255,255,.62),rgba(255,255,255,.28));color:#333}'
-     +'#top{background:'+hsl(h,s,topL,.72)+';-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}'
-     +'#bar{background:rgba(255,255,255,.7);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}';
-  }
-  st.textContent=css;
-  const p=document.getElementById('tpv');if(p)p.style.background=main;
-}
-const box=document.createElement('div');
-box.innerHTML='<b>主题颜色</b><div id="tpv" style="height:28px;border-radius:14px;margin:8px 0"></div>'
- +'<div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)"></div>'
- +'<div>色相<input type="range" id="th" min="0" max="360" style="width:100%"></div>'
- +'<div>鲜艳度<input type="range" id="ts" min="10" max="100" style="width:100%"></div>'
- +'<div>明暗<input type="range" id="tl" min="40" max="90" style="width:100%"></div>'
- +'<div id="tsw" style="margin:8px 0"></div>'
- +'<label><input type="checkbox" id="tg"> 液态玻璃气泡（配合聊天背景图更好看）</label><hr>';
-const anchor=document.getElementById('bgb').parentNode;
-anchor.parentNode.insertBefore(box,anchor);
-const g=id=>document.getElementById(id);
-function sync(){g('th').value=T.h;g('ts').value=T.s;g('tl').value=T.l;g('tg').checked=T.glass}
-function upd(){applyTheme();sv('theme',T)}
-g('th').oninput=()=>{T.h=+g('th').value;upd()};
-g('ts').oninput=()=>{T.s=+g('ts').value;upd()};
-g('tl').oninput=()=>{T.l=+g('tl').value;upd()};
-g('tg').onchange=()=>{T.glass=g('tg').checked;upd()};
-[[340,100,78],[210,90,75],[270,70,78],[150,55,65],[30,100,70],[0,0,62]].forEach(c=>{
-  const b=document.createElement('button');
-  b.style.cssText='width:30px;height:30px;padding:0;margin:0 8px 0 0;border-radius:50%;background:'+hsl(c[0],c[1],c[2]);
-  b.onclick=()=>{T.h=c[0];T.s=c[1];T.l=c[2];sync();upd()};
-  g('tsw').appendChild(b)});
-sync();applyTheme();
-})();
-</script>
-<script>
-(function(){
-const g=id=>document.getElementById(id);
-const GEN='你是一个友好、自然的陪伴型AI，说话简短口语化。（可以在设置里给我起名字，写上性格和设定）';
-
-try{
-  const p0=S.personas[0];
-  if(S.personas.length===1&&p0.name==='林喻'&&p0.prompt===DEF&&!p0.avatar&&!S.key&&!S.uname&&!S.uav&&!H.length){
-    p0.name='小助手';p0.prompt=GEN;sv('s',S);render();
-  }
-}catch(e){}
-const oa=g('padd').onclick;
-g('padd').onclick=function(){
-  oa.apply(this,arguments);
-  try{cur().prompt=GEN;fillP()}catch(e){}
-};
-
-const btn=document.createElement('span');
-btn.textContent='🎮';btn.style.cssText='position:absolute;right:54px;top:16px';
-g('top').appendChild(btn);
-const ov=document.createElement('div');
-ov.style.cssText='display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;align-items:center;justify-content:center';
-ov.innerHTML='<div style="background:#fff;border-radius:18px;padding:18px;width:min(92vw,360px);text-align:center">'
- +'<div id="gt" style="font-weight:bold;margin-bottom:6px"></div>'
- +'<div id="gb" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0"></div>'
- +'<div><select id="gd" style="padding:8px;border-radius:8px"><option value="0">简单</option><option value="1" selected>普通</option><option value="2">困难</option></select> '
- +'<button id="gn">再来一局</button> <button id="gx" style="background:#999">关闭</button></div></div>';
-document.body.appendChild(ov);
 
 const cells=[];
 for(let i=0;i<9;i++){
   const c=document.createElement('div');
   c.style.cssText='height:84px;border-radius:14px;background:rgba(0,0,0,.06);display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:bold';
   c.onclick=()=>userMove(i);
-  g('gb').appendChild(c);cells.push(c);
-}
-const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-function win(b){
-  for(const l of L){const a=b[l[0]];if(a&&a===b[l[1]]&&a===b[l[2]])return a}
+  $('gb').appendChild(c);cells.push(c)}
+const WL=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function winOf(b){
+  for(const l of WL){const a=b[l[0]];if(a&&a===b[l[1]]&&a===b[l[2]])return a}
   return b.every(x=>x)?'draw':null}
 function mm(b,p){
-  const w=win(b);if(w==='O')return 1;if(w==='X')return -1;if(w==='draw')return 0;
+  const w=winOf(b);if(w==='O')return 1;if(w==='X')return -1;if(w==='draw')return 0;
   let best=p==='O'?-2:2;
   for(let i=0;i<9;i++)if(!b[i]){
     b[i]=p;const v=mm(b,p==='O'?'X':'O');b[i]='';
@@ -355,52 +424,38 @@ function aiPick(b,lv){
   let bs=-2,c=[];
   for(const i of e){b[i]='O';const v=mm(b,'X');b[i]='';if(v>bs){bs=v;c=[i]}else if(v===bs)c.push(i)}
   return c[Math.floor(Math.random()*c.length)]}
-
 let bd=[],over=false,lock=false,aiFirst=false,result='';
-function draw(){
+function drawG(){
   cells.forEach((c,i)=>{
     c.textContent=bd[i]==='X'?'✕':bd[i]==='O'?'○':'';
     c.style.color=bd[i]==='X'?'#ff5c8a':'#555'});
-  g('gt').textContent=over?result:(lock?cur().name+' 在想…':'轮到你了（你是 ✕）')}
-function notify(w){
-  const lv=['简单','普通','困难'][+g('gd').value];
+  $('gt').textContent=over?result:(lock?cur().name+' 在想…':'轮到你了（你是 ✕）')}
+function notifyG(w){
+  const lv=['简单','普通','困难'][+$('gd').value];
   const msg='（游戏）我们刚下完一局井字棋，我执✕、你执○，难度'+lv+'，结果：'+(w==='X'?'我赢了':w==='O'?'你赢了':'平局')+'。';
-  H.push({role:'user',content:msg,t:Date.now()});saveH();
-  row('user',msg,H.length-1);
+  const now=Date.now();
+  H.push({role:'user',content:msg,t:now});saveH();
+  row('user',msg,H.length-1,now);
   if(S.key)ask()}
-function check(){
-  const w=win(bd);
-  if(w){over=true;result=w==='X'?'你赢了！':w==='O'?cur().name+' 赢了':'平局';draw();notify(w)}}
+function checkG(){
+  const w=winOf(bd);
+  if(w){over=true;result=w==='X'?'你赢了！':w==='O'?cur().name+' 赢了':'平局';drawG();notifyG(w)}}
 function aiTurn(){
   if(over)return;
-  const i=aiPick(bd,+g('gd').value);
-  bd[i]='O';lock=false;check();draw()}
+  const i=aiPick(bd,+$('gd').value);
+  bd[i]='O';lock=false;checkG();drawG()}
 function userMove(i){
   if(over||lock||bd[i])return;
-  bd[i]='X';check();
-  if(!over){lock=true;draw();setTimeout(aiTurn,450)}else draw()}
+  bd[i]='X';checkG();
+  if(!over){lock=true;drawG();setTimeout(aiTurn,450)}else drawG()}
 function newGame(){
   bd=Array(9).fill('');over=false;lock=false;result='';
   const first=aiFirst;aiFirst=!aiFirst;
-  draw();
-  if(first){lock=true;draw();setTimeout(aiTurn,450)}}
-btn.onclick=()=>{ov.style.display='flex';newGame()};
-g('gn').onclick=newGame;
-g('gx').onclick=()=>{ov.style.display='none'};
-})();
-</script>
-<script>
-(function(){
-const GEN='你是一个友好、自然的陪伴型AI，说话简短口语化。（可以在设置里给我起名字，写上性格和设定）';
-document.getElementById('padd').addEventListener('click',function(){
-  const p=cur();
-  if(p&&p.prompt===DEF){p.prompt=GEN;p.name='新人设';sv('s',S);fillP()}
-});
-try{
-  const p0=S.personas[0];
-  if(S.personas.length===1&&p0.name==='林喻'&&p0.prompt===DEF&&!p0.avatar&&!S.key&&!S.uname&&!S.uav&&!H.length){
-    p0.name='小助手';p0.prompt=GEN;sv('s',S);render();
-  }
-}catch(e){}
-})();
-</script>
+  drawG();
+  if(first){lock=true;drawG();setTimeout(aiTurn,450)}}
+$('gm').onclick=()=>{$('gov').style.display='flex';newGame()};
+$('gn').onclick=newGame;
+$('gx').onclick=()=>{$('gov').style.display='none'};
+
+render();applyTheme();syncT();
+</script></body></html>
