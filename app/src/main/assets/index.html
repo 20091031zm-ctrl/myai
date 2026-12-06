@@ -636,3 +636,94 @@ g('ttx').onclick=()=>{tet.style.display='none';topen=false};
 function openTet(){topen=true;tet.style.display='flex';newT()}
 })();
 </script>
+<script>
+(function(){
+const g=id=>document.getElementById(id);
+const DS={on:false,block:[],grace:20,max:3,lockMin:30,share:false};
+if(!S.sup)S.sup=Object.assign({},DS);
+S.sup=Object.assign({},DS,S.sup);
+function pushCfg(){try{Android.monSet(JSON.stringify(S.sup));if(S.sup.on)Android.monStart();else Android.monStop()}catch(e){}}
+
+const box=document.createElement('div');
+box.innerHTML='<b>监督模式</b> <span style="font-size:12px;color:#888">（让 TA 管着你，不准玩的应用玩久了会被叫回来，屡教不改会被锁一阵子）</span>'
+ +'<div><label><input type="checkbox" id="sp"> 开启监督（总开关）</label></div>'
+ +'<div id="sst" style="font-size:13px;color:#555;white-space:pre-wrap;margin:6px 0"></div>'
+ +'<button id="sgr">用 Shizuku 一键授权</button> <button id="sref">刷新状态</button>'
+ +'<div style="margin:6px 0"><button id="sun">使用情况访问</button> <button id="sov">悬浮窗</button> <button id="sno">通知读取</button></div>'
+ +'<div><button id="sap">选择不准玩的应用</button> <span id="sapn"></span></div>'
+ +'<div style="margin-top:8px">在不准玩的应用里最多待多少秒（至少5）<input id="sgs" type="text"></div>'
+ +'<div>累计几次警告后锁定<input id="smx" type="text"></div>'
+ +'<div>锁定多少分钟<input id="slm" type="text"></div>'
+ +'<label><input type="checkbox" id="ssh"> 让 AI 看到通知的具体内容（默认只看应用名和条数）</label><hr>';
+const an=g('opx').parentNode;an.parentNode.insertBefore(box,an);
+
+function stat(){
+  let o={};try{o=JSON.parse(Android.monInfo())}catch(e){}
+  const y=v=>v?'✅':'❌';
+  g('sst').textContent='Shizuku：'+(o.shizuku===2?'✅ 已授权':o.shizuku===1?'⚠️ 运行中，但没给本软件授权':'❌ 没运行')
+   +'\n使用情况访问：'+y(o.usage)+'\n悬浮窗：'+y(o.overlay)+'\n通知读取：'+y(o.notif)
+   +'\n监督服务：'+(o.running?'✅ 运行中':'⏸ 未运行')}
+function cnt(){g('sapn').textContent='已选 '+S.sup.block.length+' 个'}
+g('sref').onclick=stat;
+g('sgr').onclick=()=>{let r='';try{r=Android.monGrant()}catch(e){r=String(e)}tip(r);setTimeout(stat,3500)};
+g('sun').onclick=()=>Android.monOpen('usage');
+g('sov').onclick=()=>Android.monOpen('overlay');
+g('sno').onclick=()=>Android.monOpen('notif');
+
+const pk=document.createElement('div');
+pk.style.cssText='display:none;position:fixed;inset:0;background:#fff;z-index:40;padding:14px;overflow:auto';
+pk.innerHTML='<b>选择"不准玩"的应用</b><input id="pks" type="text" placeholder="搜索" style="width:100%;margin:8px 0;padding:10px;border:1px solid #ccc;border-radius:8px"><div id="pkl"></div><button id="pkok" style="margin-top:10px">完成</button>';
+document.body.appendChild(pk);
+let apps=[];
+function drawPk(){
+  const q=g('pks').value.trim().toLowerCase(),l=g('pkl');l.innerHTML='';
+  apps.filter(a=>!q||a.l.toLowerCase().indexOf(q)>=0).forEach(a=>{
+    const lb=document.createElement('label');lb.style.cssText='display:block;padding:8px 0;border-bottom:1px solid #eee';
+    const c=document.createElement('input');c.type='checkbox';c.checked=S.sup.block.indexOf(a.p)>=0;
+    c.onchange=()=>{const i=S.sup.block.indexOf(a.p);if(c.checked&&i<0)S.sup.block.push(a.p);if(!c.checked&&i>=0)S.sup.block.splice(i,1);cnt()};
+    lb.appendChild(c);lb.appendChild(document.createTextNode(' '+a.l));l.appendChild(lb)})}
+g('sap').onclick=()=>{
+  try{apps=JSON.parse(Android.monApps())}catch(e){apps=[]}
+  g('pks').value='';drawPk();pk.style.display='block'};
+g('pks').oninput=drawPk;
+g('pkok').onclick=()=>{pk.style.display='none';sv('s',S);cnt()};
+
+const og=g('gear').onclick;
+g('gear').onclick=function(){
+  og.apply(this,arguments);
+  const u=S.sup;g('sp').checked=u.on;g('sgs').value=u.grace;g('smx').value=u.max;g('slm').value=u.lockMin;g('ssh').checked=u.share;
+  cnt();stat()};
+const osv=g('save').onclick;
+g('save').onclick=function(){
+  const u=S.sup;u.on=g('sp').checked;
+  u.grace=Math.max(5,parseInt(g('sgs').value)||20);
+  u.max=Math.max(1,parseInt(g('smx').value)||3);
+  u.lockMin=Math.max(1,parseInt(g('slm').value)||30);
+  u.share=g('ssh').checked;sv('s',S);pushCfg();
+  osv.apply(this,arguments)};
+
+function supNote(){
+  const u=S.sup;if(!u||!u.on)return '';
+  let st={};try{st=JSON.parse(Android.monState()||'{}')}catch(e){}
+  let t='\n\n【监督模式】你正在帮用户自我管理，这是用户自己开启并同意的。用户设定了一份"不准玩"的应用清单，规则是：在里面待超过'+u.grace+'秒会被强制叫回这个聊天；累计'+u.max+'次警告后，这些应用会被锁'+u.lockMin+'分钟。你可以按你的人设，用自己的语气提醒、劝说、监督；看到以（监督）开头的消息要回应。不要威胁用户的人身安全，也不要声称你能做你做不到的事。';
+  if(st.fg)t+='\n用户此刻在用的应用：'+st.fg+(st.sec>60?'（已经'+Math.round(st.sec/60)+'分钟）':'')+'。';
+  if(st.lock>0)t+='\n现在处于锁定中，还剩约'+st.lock+'分钟。';
+  if(st.notifs&&st.notifs.length)t+='\n最近一小时的通知：'+st.notifs.map(n=>n.l+n.c+'条'+(n.t?'（最新："'+n.t+'"）':'')).join('、')+'。';
+  return t}
+const ob=buildMsgs;
+buildMsgs=function(extra){return ob((extra||'')+supNote())};
+
+function handle(e){
+  if(!S.key||!e)return;
+  let m='';
+  if(e.type==='warn')m='（监督）我刚才在玩「'+e.label+'」超时了，被你强制叫回来了，这是第'+e.n+'次警告，累计'+e.max+'次就会被锁。';
+  else if(e.type==='lock')m='（监督）我一直不听话，「'+e.label+'」这类不准玩的应用被你锁住了'+e.min+'分钟。';
+  else if(e.type==='blocked')m='（监督）我又想打开被锁住的「'+e.label+'」，被你拦下来了。';
+  if(!m)return;
+  const now=Date.now();
+  H.push({role:'user',content:m,t:now});saveH();row('user',m,H.length-1,now);ask()}
+setInterval(()=>{try{JSON.parse(Android.monEvents()||'[]').forEach(handle)}catch(e){}},2000);
+
+if(S.sup.on)pushCfg();else{try{Android.monSet(JSON.stringify(S.sup))}catch(e){}}
+})();
+</script>
