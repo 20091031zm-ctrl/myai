@@ -459,3 +459,180 @@ $('gx').onclick=()=>{$('gov').style.display='none'};
 
 render();applyTheme();syncT();
 </script></body></html>
+<script>
+(function(){
+const g=id=>document.getElementById(id);
+function mk(id,inner){
+  const d=document.createElement('div');d.id=id;
+  d.style.cssText='display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;align-items:center;justify-content:center';
+  d.innerHTML='<div style="background:#fff;border-radius:18px;padding:16px;width:min(94vw,380px);max-height:94vh;overflow:auto;text-align:center">'+inner+'</div>';
+  document.body.appendChild(d);return d}
+function notifyChat(msg){
+  const now=Date.now();
+  H.push({role:'user',content:msg,t:now});saveH();
+  row('user',msg,H.length-1,now);
+  if(S.key)ask()}
+const BS='display:block;width:100%;margin:8px 0';
+
+const menu=mk('gmenu','<div style="font-weight:bold;margin-bottom:6px">选一个游戏</div>'
+ +'<button id="gmn1" style="'+BS+'">⭕ 井字棋</button>'
+ +'<button id="gmn2" style="'+BS+'">🎨 你画我猜（TA 画你猜）</button>'
+ +'<button id="gmn3" style="'+BS+'">🧱 俄罗斯方块（轮流放）</button>'
+ +'<button id="gmnx" style="'+BS+';background:#999">关闭</button>');
+g('gm').onclick=()=>{menu.style.display='flex'};
+g('gmnx').onclick=()=>{menu.style.display='none'};
+g('gmn1').onclick=()=>{menu.style.display='none';g('gov').style.display='flex';newGame()};
+g('gmn2').onclick=()=>{menu.style.display='none';openArt()};
+g('gmn3').onclick=()=>{menu.style.display='none';openTet()};
+
+/* ===== 你画我猜 ===== */
+const art=mk('artov','<div style="font-weight:bold">🎨 你画我猜（TA 画，你猜）</div>'
+ +'<div id="arst" style="font-size:13px;color:#888;margin:4px 0"></div>'
+ +'<div style="background:#fff;border:1px solid #eee;border-radius:12px;height:230px"><img id="arimg" style="width:100%;height:100%;object-fit:contain;visibility:hidden"></div>'
+ +'<div id="arh" style="min-height:22px;margin:6px 0;color:#e0557a"></div>'
+ +'<input id="arin" type="text" placeholder="猜猜画的是什么" style="width:100%;padding:10px;border:1px solid #ccc;border-radius:10px;font-size:16px">'
+ +'<div style="margin-top:8px"><button id="arg">猜</button> <button id="arhint">提示</button> <button id="arans">看答案</button> <button id="arnext">下一题</button> <button id="arx" style="background:#999">关闭</button></div>');
+let aw='',aused=[],aok=0,arounds=0,alive=false,awaiting=false,ahint=0,aopen=false;
+function arSt(t){g('arst').textContent=t}
+function nextArt(){
+  if(awaiting)return;
+  if(!S.key){arSt('先在设置里填 API Key');return}
+  awaiting=true;alive=false;aw='';ahint=0;
+  g('arh').textContent='';g('arin').value='';g('arimg').style.visibility='hidden';
+  arSt(cur().name+' 在画…');
+  const q='你在和用户玩"你画我猜"，轮到你画。请随机选一个适合画成简笔画的常见事物（2到4个汉字，比如苹果、小猫、雨伞、房子、自行车），不要选已经出过的：'+(aused.join('、')||'无')+'。然后用SVG画出来：viewBox="0 0 200 200"，白色背景，只用线条和简单色块，画面里不要有任何文字。严格按下面的格式输出，不要写别的内容：\n词：事物名称\n<svg>...</svg>';
+  Android.send('art'+Date.now(),JSON.stringify({model:S.model,messages:[{role:'user',content:q}]}),S.key)}
+function artDone(txt){
+  awaiting=false;if(!aopen)return;
+  try{
+    const j=JSON.parse(txt);if(j.error)throw 0;
+    const c=String(j.choices[0].message.content||'');
+    const wm=c.match(/词[:：]\s*([^\s<，。,]+)/),sm=c.match(/<svg[\s\S]*?<\/svg>/);
+    if(!wm||!sm)throw 0;
+    let svg=sm[0].replace(/<script[\s\S]*?<\/script>/gi,'').replace(/\son\w+="[^"]*"/gi,'');
+    if(!/xmlns=/.test(svg))svg=svg.replace('<svg','<svg xmlns="http://www.w3.org/2000/svg"');
+    aw=wm[1].trim();aused.push(aw);
+    const im=g('arimg');
+    im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+    im.style.visibility='visible';
+    alive=true;arSt('猜猜画的是什么？（第 '+(arounds+1)+' 题）')
+  }catch(e){arSt('没画出来，点"下一题"再试一次')}}
+g('arg').onclick=()=>{
+  if(!alive)return;
+  const t=g('arin').value.replace(/\s/g,'');if(!t)return;
+  if(t.indexOf(aw)>=0){alive=false;arounds++;aok++;g('arh').textContent='🎉 答对了！是「'+aw+'」';arSt('点"下一题"继续')}
+  else g('arh').textContent='不对哦，再想想～';
+  g('arin').value=''};
+g('arhint').onclick=()=>{
+  if(!alive)return;
+  ahint=Math.min(ahint+1,2);
+  g('arh').textContent=ahint===1?'提示：'+aw.length+' 个字':'提示：'+aw.length+' 个字，第一个字是「'+aw[0]+'」'};
+g('arans').onclick=()=>{
+  if(!alive)return;
+  alive=false;arounds++;g('arh').textContent='答案是「'+aw+'」';arSt('点"下一题"继续')};
+g('arnext').onclick=nextArt;
+g('arx').onclick=()=>{
+  art.style.display='none';aopen=false;
+  if(arounds>0)notifyChat('（游戏）我们刚玩完"你画我猜"，你画我猜了'+arounds+'题，我猜对了'+aok+'题。');
+  arounds=0;aok=0;aused=[];alive=false};
+function openArt(){
+  aopen=true;art.style.display='flex';
+  if(!awaiting&&!alive){arSt('');nextArt()}}
+const _or=window.onReply;
+window.onReply=function(id,txt){
+  if(String(id).indexOf('art')===0){artDone(txt);return}
+  _or(id,txt)};
+
+/* ===== 俄罗斯方块（轮流放） ===== */
+const tet=mk('ttov','<div style="font-weight:bold">🧱 俄罗斯方块（你一块、TA 一块）</div>'
+ +'<div id="ttst" style="font-size:13px;margin:4px 0"></div>'
+ +'<canvas id="ttc" width="192" height="336" style="border:1px solid #ddd;border-radius:8px;background:#fafafa"></canvas>'
+ +'<div style="margin-top:6px"><button id="ttL">◀</button> <button id="ttR">▶</button> <button id="ttrot">↻</button> <button id="ttdrop">放下</button></div>'
+ +'<div style="margin-top:6px"><select id="ttdf" style="padding:8px;border-radius:8px"><option value="0">简单</option><option value="1" selected>普通</option><option value="2">困难</option></select> <button id="ttnew">重开</button> <button id="ttx" style="background:#999">关闭</button></div>');
+const W=8,RH=14,SZ=24;
+const SH={I:[[0,0],[0,1],[0,2],[0,3]],O:[[0,0],[0,1],[1,0],[1,1]],T:[[0,0],[0,1],[0,2],[1,1]],S:[[0,1],[0,2],[1,0],[1,1]],Z:[[0,0],[0,1],[1,1],[1,2]],J:[[0,0],[1,0],[1,1],[1,2]],L:[[0,2],[1,0],[1,1],[1,2]]};
+const KS=Object.keys(SH),PTS=[0,1,3,5,8];
+const nrm=c=>{const a=Math.min(...c.map(x=>x[0])),b=Math.min(...c.map(x=>x[1]));return c.map(x=>[x[0]-a,x[1]-b])};
+const rot=c=>nrm(c.map(x=>[x[1],-x[0]]));
+const wid=c=>Math.max(...c.map(x=>x[1]))+1;
+const fits=(b,c,r0,c0)=>c.every(x=>{const r=x[0]+r0,q=x[1]+c0;return q>=0&&q<W&&r<RH&&(r<0||!b[r][q])});
+const dropR=(b,c,x)=>{let r=0;while(fits(b,c,r+1,x))r++;return r};
+const clone=b=>b.map(r=>r.slice());
+function lockP(b,c,x,r,o){c.forEach(p=>{b[r+p[0]][x+p[1]]=o})}
+function clearL(b){let n=0;for(let r=RH-1;r>=0;r--){if(b[r].every(v=>v)){b.splice(r,1);b.unshift(Array(W).fill(0));n++;r++}}return n}
+function evalB(b,lines){
+  let holes=0,agg=0,bump=0,prev=null;
+  for(let q=0;q<W;q++){
+    let h=0,seen=false;
+    for(let r=0;r<RH;r++){
+      if(b[r][q]){if(!seen){seen=true;h=RH-r}}else if(seen)holes++}
+    agg+=h;if(prev!==null)bump+=Math.abs(h-prev);prev=h}
+  return lines*8-holes*3-agg*0.5-bump*0.7}
+function aiBest(c0,lvl){
+  const opts=[];let c=c0;
+  for(let k=0;k<4;k++){
+    for(let x=0;x+wid(c)<=W;x++){
+      if(!fits(B,c,0,x))continue;
+      const r=dropR(B,c,x),b=clone(B);lockP(b,c,x,r,2);const n=clearL(b);
+      opts.push({c:c,x:x,r:r,s:evalB(b,n)})}
+    c=rot(c)}
+  if(!opts.length)return null;
+  opts.sort((a,b)=>b.s-a.s);
+  const m=lvl===0?0.6:lvl===1?0.2:0;
+  if(Math.random()<m)return opts[Math.floor(Math.random()*opts.length)];
+  return opts[0]}
+let B,cp,px,sc,tover,turn,tbusy,topen=false;
+function tstat(){g('ttst').textContent=(tover?'':turn==='u'?'轮到你了｜':'TA 在放…｜')+'你 '+sc[0]+' 分  TA '+sc[1]+' 分'}
+function drawT(){
+  const cv=g('ttc'),x=cv.getContext('2d');x.clearRect(0,0,cv.width,cv.height);
+  x.strokeStyle='#eee';
+  for(let r=0;r<RH;r++)for(let q=0;q<W;q++){
+    x.strokeRect(q*SZ,r*SZ,SZ,SZ);
+    const v=B[r][q];
+    if(v){x.fillStyle=v===1?'#ff8fab':'#6aa9ff';x.fillRect(q*SZ+1,r*SZ+1,SZ-2,SZ-2)}}
+  if(!tover&&turn==='u'&&cp){
+    const gr=dropR(B,cp,px);
+    x.fillStyle='rgba(0,0,0,.12)';
+    cp.forEach(p=>x.fillRect((px+p[1])*SZ+1,(gr+p[0])*SZ+1,SZ-2,SZ-2));
+    x.fillStyle='rgba(255,92,138,.75)';
+    cp.forEach(p=>x.fillRect((px+p[1])*SZ+1,p[0]*SZ+1,SZ-2,SZ-2))}}
+function finish(){
+  if(tover)return;tover=true;
+  const res=sc[0]>sc[1]?'我赢了':sc[0]<sc[1]?'你赢了':'平局';
+  g('ttst').textContent='结束：'+(sc[0]>sc[1]?'你赢了！':sc[0]<sc[1]?'TA 赢了':'平局')+'｜你 '+sc[0]+' 分  TA '+sc[1]+' 分';
+  notifyChat('（游戏）我们刚玩完轮流放方块的俄罗斯方块，比分：我'+sc[0]+'分、你'+sc[1]+'分，结果：'+res+'。');
+  drawT()}
+function spawn(){
+  cp=nrm(SH[KS[Math.floor(Math.random()*KS.length)]]);
+  px=Math.floor((W-wid(cp))/2);
+  if(!fits(B,cp,0,px)){finish();return false}
+  return true}
+function newT(){
+  B=Array.from({length:RH},()=>Array(W).fill(0));
+  sc=[0,0];tover=false;turn='u';tbusy=false;
+  spawn();tstat();drawT()}
+function aiTurn(){
+  if(tover||!topen)return;
+  const c=nrm(SH[KS[Math.floor(Math.random()*KS.length)]]);
+  const m=aiBest(c,+g('ttdf').value);
+  if(!m){finish();return}
+  lockP(B,m.c,m.x,m.r,2);sc[1]+=PTS[clearL(B)];
+  turn='u';tbusy=false;
+  if(spawn()){tstat();drawT()}else drawT()}
+g('ttL').onclick=()=>{if(tover||turn!=='u')return;if(fits(B,cp,0,px-1))px--;drawT()};
+g('ttR').onclick=()=>{if(tover||turn!=='u')return;if(fits(B,cp,0,px+1))px++;drawT()};
+g('ttrot').onclick=()=>{
+  if(tover||turn!=='u')return;
+  const n=rot(cp),nx=Math.min(px,W-wid(n));
+  if(fits(B,n,0,nx)){cp=n;px=nx}
+  drawT()};
+g('ttdrop').onclick=()=>{
+  if(tover||turn!=='u'||tbusy)return;
+  const r=dropR(B,cp,px);lockP(B,cp,px,r,1);sc[0]+=PTS[clearL(B)];
+  turn='a';tbusy=true;tstat();drawT();
+  setTimeout(aiTurn,550)};
+g('ttnew').onclick=newT;
+g('ttx').onclick=()=>{tet.style.display='none';topen=false};
+function openTet(){topen=true;tet.style.display='flex';newT()}
+})();
+</script>
