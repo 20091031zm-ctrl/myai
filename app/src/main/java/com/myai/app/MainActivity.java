@@ -1,9 +1,15 @@
 package com.myai.app;
 
 import android.app.Activity;
+import android.app.AppOpsManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -16,7 +22,15 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONObject;
+import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
     WebView w;
@@ -50,6 +64,9 @@ public class MainActivity extends Activity {
         });
         w.addJavascriptInterface(new Bridge(), "Android");
         w.loadUrl("file:///android_asset/index.html");
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+        }
     }
 
     @Override
@@ -129,6 +146,182 @@ public class MainActivity extends Activity {
                     });
                 }
             }).start();
+        }
+
+        @JavascriptInterface
+        public String monInfo() {
+            try {
+                JSONObject o = new JSONObject();
+                int sh = 0;
+                try {
+                    if (Shizuku.pingBinder()) {
+                        sh = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED ? 2 : 1;
+                    }
+                } catch (Throwable t) {
+                    sh = 0;
+                }
+                AppOpsManager ao = (AppOpsManager) getSystemService(APP_OPS_SERVICE);
+                int mode = ao.checkOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), getPackageName());
+                boolean us = mode == AppOpsManager.MODE_ALLOWED
+                    || (mode == AppOpsManager.MODE_DEFAULT && checkSelfPermission("android.permission.PACKAGE_USAGE_STATS") == PackageManager.PERMISSION_GRANTED);
+                String en = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+                boolean nl = en != null && en.contains(getPackageName());
+                o.put("shizuku", sh);
+                o.put("usage", us);
+                o.put("overlay", Settings.canDrawOverlays(MainActivity.this));
+                o.put("notif", nl);
+                o.put("running", Mon.running);
+                return o.toString();
+            } catch (Throwable t) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public String monGrant() {
+            try {
+                if (!Shizuku.pingBinder()) return "Shizuku 没有运行，请先打开 Shizuku 应用并启动它";
+                if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                    Shizuku.requestPermission(100);
+                    return "请在弹出的窗口里点允许，然后再点一次这个按钮";
+                }
+                final String p = getPackageName();
+                new Thread(new Runnable() {
+                    public void run() {
+                        String[] cs = {
+                            "appops set " + p + " GET_USAGE_STATS allow",
+                            "appops set " + p + " SYSTEM_ALERT_WINDOW allow",
+                            "cmd notification allow_listener " + p + "/" + p + ".NotifService",
+                            "pm grant " + p + " android.permission.POST_NOTIFICATIONS",
+                            "dumpsys deviceidle whitelist +" + p
+                        };
+                        for (String c : cs) Sh.run(c);
+                    }
+                }).start();
+                return "已发出授权命令，几秒后会刷新状态";
+            } catch (Throwable t) {
+                return "出错：" + t;
+            }
+        }
+
+        @JavascriptInterface
+        public void monOpen(final String what) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        Intent i;
+                        if ("usage".equals(what)) {
+                            i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+                        } else if ("overlay".equals(what)) {
+                            i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
+                        } else {
+                            i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                        }
+                        startActivity(i);
+                    } catch (Throwable t) {
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String monApps() {
+            try {
+                Intent q = new Intent(Intent.ACTION_MAIN);
+                q.addCategory(Intent.CATEGORY_LAUNCHER);
+                PackageManager pm = getPackageManager();
+                List<ResolveInfo> l = pm.queryIntentActivities(q, 0);
+                ArrayList<String[]> a = new ArrayList<String[]>();
+                for (ResolveInfo r : l) {
+                    String p = r.activityInfo.packageName;
+                    if (Mon.safe(p)) continue;
+                    boolean dup = false;
+                    for (String[] x : a) if (x[0].equals(p)) dup = true;
+                    if (!dup) a.add(new String[]{p, r.loadLabel(pm).toString()});
+                }
+                Collections.sort(a, new Comparator<String[]>() {
+                    public int compare(String[] x, String[] y) {
+                        return x[1].compareToIgnoreCase(y[1]);
+                    }
+                });
+                JSONArray arr = new JSONArray();
+                for (String[] x : a) arr.put(new JSONObject().put("p", x[0]).put("l", x[1]));
+                return arr.toString();
+            } catch (Throwable t) {
+                return "[]";
+            }
+        }
+
+        @JavascriptInterface
+        public void monSet(String json) {
+            getSharedPreferences("mon", 0).edit().putString("cfg", json).apply();
+        }
+
+        @JavascriptInterface
+        public void monStart() {
+            try {
+                Intent i = new Intent(MainActivity.this, MonService.class);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                else startService(i);
+            } catch (Throwable t) {
+            }
+        }
+
+        @JavascriptInterface
+        public void monStop() {
+            try {
+                stopService(new Intent(MainActivity.this, MonService.class));
+            } catch (Throwable t) {
+            }
+        }
+
+        @JavascriptInterface
+        public String monEvents() {
+            JSONArray a = new JSONArray();
+            String s;
+            while ((s = Mon.events.poll()) != null) {
+                try {
+                    a.put(new JSONObject(s));
+                } catch (Exception e) {
+                }
+            }
+            return a.toString();
+        }
+
+        @JavascriptInterface
+        public String monState() {
+            try {
+                SharedPreferences sp = getSharedPreferences("mon", 0);
+                JSONObject c = new JSONObject(sp.getString("cfg", "{}"));
+                JSONObject o = new JSONObject();
+                long now = System.currentTimeMillis();
+                boolean self = getPackageName().equals(Mon.fgPkg);
+                o.put("fg", self ? "" : Mon.fgLabel);
+                o.put("sec", (Mon.fgSince > 0 && !self) ? (now - Mon.fgSince) / 1000 : 0);
+                long lu = sp.getLong("lockUntil", 0);
+                o.put("lock", lu > now ? (lu - now) / 60000 + 1 : 0);
+                boolean share = c.optBoolean("share", false);
+                LinkedHashMap<String, Integer> cnt = new LinkedHashMap<String, Integer>();
+                HashMap<String, String> txt = new HashMap<String, String>();
+                for (String[] n : Mon.getNotifs()) {
+                    if (now - Long.parseLong(n[3]) > 3600000L) continue;
+                    Integer k = cnt.get(n[1]);
+                    cnt.put(n[1], k == null ? 1 : k + 1);
+                    txt.put(n[1], n[2]);
+                }
+                JSONArray na = new JSONArray();
+                for (String k : cnt.keySet()) {
+                    JSONObject x = new JSONObject();
+                    x.put("l", k);
+                    x.put("c", cnt.get(k));
+                    if (share) x.put("t", txt.get(k));
+                    na.put(x);
+                }
+                o.put("notifs", na);
+                return o.toString();
+            } catch (Throwable t) {
+                return "{}";
+            }
         }
     }
 
