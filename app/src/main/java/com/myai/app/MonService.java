@@ -3,6 +3,7 @@ package com.myai.app;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
@@ -14,6 +15,12 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Calendar;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -22,6 +29,7 @@ public class MonService extends Service {
     long lastT = 0, lastPull = 0, lastBlockEv = 0, since = 0;
     String cur = "";
     boolean pulled = false;
+    int nid = 100;
 
     Runnable tick = new Runnable() {
         public void run() {
@@ -66,18 +74,102 @@ public class MonService extends Service {
         } else {
             b = new Notification.Builder(this);
         }
-        b.setContentTitle("监督中").setContentText("TA 在看着你哦").setSmallIcon(android.R.drawable.ic_dialog_info);
+        b.setContentTitle("TA 在后台陪着你").setContentText("点开可以回到聊天").setSmallIcon(android.R.drawable.ic_dialog_info);
         Notification n = b.build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
     }
 
-    String ev(String type, String lab, int n, int max, int min) {
+    static synchronized void savePending(Context c, String text) {
         try {
-            return new JSONObject().put("type", type).put("label", lab).put("n", n).put("max", max).put("min", min).toString();
-        } catch (Exception e) {
-            return "{}";
+            SharedPreferences sp = c.getSharedPreferences("mon", 0);
+            JSONArray a = new JSONArray(sp.getString("pend", "[]"));
+            a.put(new JSONObject().put("t", System.currentTimeMillis()).put("c", text));
+            sp.edit().putString("pend", a.toString()).apply();
+        } catch (Throwable e) {
         }
+    }
+
+    public static synchronized String takePending(Context c) {
+        SharedPreferences sp = c.getSharedPreferences("mon", 0);
+        String s = sp.getString("pend", "[]");
+        if (!s.equals("[]")) sp.edit().putString("pend", "[]").apply();
+        return s;
+    }
+
+    String post(String key, String body) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("https://api.deepseek.com/chat/completions").openConnection();
+        c.setRequestMethod("POST");
+        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        c.setRequestProperty("Authorization", "Bearer " + key.trim());
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(60000);
+        c.setDoOutput(true);
+        OutputStream o = c.getOutputStream();
+        o.write(body.getBytes("UTF-8"));
+        o.close();
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while (in != null && (n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        return bo.toString("UTF-8");
+    }
+
+    void notifyMsg(String title, String text) {
+        try {
+            String[] parts = text.split("\\|\\|\\|");
+            String shown = parts.length > 0 ? parts[0].trim() : text;
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel("msg", "消息", NotificationManager.IMPORTANCE_HIGH));
+                b = new Notification.Builder(this, "msg");
+            } else {
+                b = new Notification.Builder(this);
+            }
+            Intent i = new Intent(this, MainActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            int fl = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) fl |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getActivity(this, 0, i, fl);
+            b.setContentTitle(title).setContentText(shown).setSmallIcon(android.R.drawable.ic_dialog_email).setContentIntent(pi).setAutoCancel(true);
+            nm.notify(nid++, b.build());
+        } catch (Throwable e) {
+        }
+    }
+
+    void speak(final String what) {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    SharedPreferences sp = getSharedPreferences("mon", 0);
+                    JSONObject c = new JSONObject(sp.getString("cfg", "{}"));
+                    String key = c.optString("key", "");
+                    if (key.length() == 0) return;
+                    String sys = c.optString("sys", "")
+                        + "\n\n【这条是你主动发给用户的消息，不是回复用户。像真人发微信一样，说1到3条简短的话，每条之间只用 ||| 分隔，不要解释这个格式，不要写时间戳。用户已经同意你监督TA，按你的人设自然地说。】\n现在的情况：" + what;
+                    JSONArray msgs = new JSONArray();
+                    msgs.put(new JSONObject().put("role", "system").put("content", sys));
+                    JSONArray hist = c.optJSONArray("hist");
+                    if (hist != null) {
+                        for (int i = 0; i < hist.length(); i++) {
+                            JSONObject m = hist.getJSONObject(i);
+                            msgs.put(new JSONObject().put("role", m.optString("r")).put("content", m.optString("c")));
+                        }
+                    }
+                    msgs.put(new JSONObject().put("role", "user").put("content", "（系统提示：请按上面的情况，主动给我发消息。）"));
+                    JSONObject body = new JSONObject().put("model", c.optString("model", "deepseek-v4-flash")).put("messages", msgs);
+                    JSONObject j = new JSONObject(post(key, body.toString()));
+                    String text = j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();
+                    if (text.length() == 0) return;
+                    savePending(MonService.this, text);
+                    notifyMsg(c.optString("name", "TA"), text);
+                } catch (Throwable e) {
+                }
+            }
+        }).start();
     }
 
     void pullBack() {
@@ -89,8 +181,20 @@ public class MonService extends Service {
     void step() throws Exception {
         SharedPreferences sp = getSharedPreferences("mon", 0);
         JSONObject c = new JSONObject(sp.getString("cfg", "{}"));
-        if (!c.optBoolean("on", false)) return;
         long now = System.currentTimeMillis();
+        boolean on = c.optBoolean("on", false);
+        long lockUntil = sp.getLong("lockUntil", 0);
+
+        if (lockUntil > 0 && (now >= lockUntil || !on)) {
+            sp.edit().putLong("lockUntil", 0).apply();
+            lockUntil = 0;
+            new Thread(new Runnable() {
+                public void run() {
+                    Lk.unlock(getSharedPreferences("mon", 0));
+                }
+            }).start();
+        }
+
         UsageStatsManager u = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
         if (lastT == 0) lastT = now - 120000;
         long from = Math.max(lastT, now - 600000);
@@ -117,6 +221,20 @@ public class MonService extends Service {
         Mon.fgLabel = Mon.label(this, cur);
         Mon.fgSince = since;
 
+        if (c.optBoolean("pro", false)) {
+            long la = c.optLong("la", 0);
+            int proMin = Math.max(5, c.optInt("proMin", 30));
+            int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+            long proAt = sp.getLong("proAt", 0);
+            boolean selfFg = getPackageName().equals(cur);
+            if (la > 0 && hr >= 7 && !selfFg && now - la >= proMin * 60000L && proAt < la) {
+                sp.edit().putLong("proAt", now).apply();
+                speak("用户已经有" + ((now - la) / 60000) + "分钟没理你了，你想主动找TA聊聊天。");
+            }
+        }
+
+        if (!on) return;
+
         boolean blocked = false;
         JSONArray bl = c.optJSONArray("block");
         if (bl != null) {
@@ -130,7 +248,6 @@ public class MonService extends Service {
         int grace = c.optInt("grace", 20);
         int max = c.optInt("max", 3);
         int lockMin = c.optInt("lockMin", 30);
-        long lockUntil = sp.getLong("lockUntil", 0);
 
         if (now < lockUntil) {
             if (now - lastPull > 3000) {
@@ -138,7 +255,7 @@ public class MonService extends Service {
                 pullBack();
                 if (now - lastBlockEv > 120000) {
                     lastBlockEv = now;
-                    Mon.events.add(ev("blocked", lab, 0, 0, 0));
+                    speak("用户在锁定期间又想打开「" + lab + "」，被你拦下来了。");
                 }
             }
             return;
@@ -154,15 +271,15 @@ public class MonService extends Service {
             ed.putInt("strikes", strikes).putLong("strikeT", now);
             if (strikes >= max) {
                 ed.putLong("lockUntil", now + lockMin * 60000L).putInt("strikes", 0);
-                Mon.events.add(ev("lock", lab, strikes, max, lockMin));
-                final String pk = cur;
+                final JSONArray blf = bl;
                 new Thread(new Runnable() {
                     public void run() {
-                        Sh.run("am force-stop " + pk);
+                        Lk.lock(getSharedPreferences("mon", 0), blf);
                     }
                 }).start();
+                speak("用户一直不听话，累计" + strikes + "次警告，你把这些不准玩的应用锁了" + lockMin + "分钟。");
             } else {
-                Mon.events.add(ev("warn", lab, strikes, max, 0));
+                speak("用户在玩被你禁止的「" + lab + "」，已经超过" + grace + "秒，你把用户强制叫回来了，这是第" + strikes + "次警告，累计" + max + "次就会锁定。");
             }
             ed.apply();
             pullBack();
