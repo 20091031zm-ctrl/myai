@@ -13,7 +13,7 @@
         </intent>
     </queries>
     <application
-        android:label="lruan的小屋"
+        android:label="软软のAI"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
