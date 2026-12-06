@@ -769,3 +769,45 @@ Android2.unlockExpired();pull();pushAll();
 if((S.sup&&S.sup.on)||S.pro)Android2.start();
 })();
 </script>
+<script>
+(function(){
+if(typeof Android2==='undefined')return;
+const g=id=>document.getElementById(id);
+const strip=t=>String(t).replace(/\|\|\|/g,' ');
+function pushAll(){
+  try{
+    const p=cur(),u=Object.assign({},S.sup||{});
+    u.key=S.key;u.model=S.model;u.name=p.name;
+    u.sys=p.prompt+(S.uname?'\n用户的名字叫'+S.uname+'。':'')+memInfo();
+    u.hist=H.slice(-8).map(m=>({r:m.role,c:strip(m.content)}));
+    u.la=H.length?(H[H.length-1].t||Date.now()):0;
+    u.pro=!!S.pro;u.proMin=S.proMin||30;
+    Android2.cfg(JSON.stringify(u));
+  }catch(e){}}
+function syncSvc(){
+  pushAll();
+  const need=(S.sup&&S.sup.on)||S.pro;
+  if(need)Android2.start();else Android2.stop();
+  if(!(S.sup&&S.sup.on))Android2.unlockAll()}
+function pull(){
+  if(Object.keys(pending).length)return;
+  let a=[];try{a=JSON.parse(Android2.pending()||'[]')}catch(e){}
+  if(!a.length)return;
+  a.forEach(x=>H.push({role:'assistant',content:String(x.c),t:x.t||Date.now()}));
+  saveH();render();pushAll()}
+const o=g('save').onclick;
+g('save').onclick=function(){o.apply(this,arguments);syncSvc()};
+if(g('sno')){
+  g('sno').parentNode.insertAdjacentHTML('afterend','<div style="margin:6px 0"><button id="stt">测试 Shizuku 命令</button> <button id="sul">解锁全部应用</button></div>');
+  g('stt').onclick=()=>{tip(String(Android2.shTest()).slice(0,200))};
+  g('sul').onclick=()=>{Android2.unlockAll();tip('已发出解锁命令')};
+}
+document.addEventListener('visibilitychange',()=>{
+  pushAll();
+  if(document.visibilityState==='visible'){Android2.unlockExpired();setTimeout(pull,300)}});
+setInterval(()=>{if(document.visibilityState==='visible')pull()},4000);
+setInterval(pushAll,15000);
+Android2.unlockExpired();pull();pushAll();
+if((S.sup&&S.sup.on)||S.pro)Android2.start();
+})();
+</script>
