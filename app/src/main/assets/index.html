@@ -302,3 +302,90 @@ g('tg').onchange=()=>{T.glass=g('tg').checked;upd()};
 sync();applyTheme();
 })();
 </script>
+<script>
+(function(){
+const g=id=>document.getElementById(id);
+const GEN='你是一个友好、自然的陪伴型AI，说话简短口语化。（可以在设置里给我起名字，写上性格和设定）';
+
+try{
+  const p0=S.personas[0];
+  if(S.personas.length===1&&p0.name==='林喻'&&p0.prompt===DEF&&!p0.avatar&&!S.key&&!S.uname&&!S.uav&&!H.length){
+    p0.name='小助手';p0.prompt=GEN;sv('s',S);render();
+  }
+}catch(e){}
+const oa=g('padd').onclick;
+g('padd').onclick=function(){
+  oa.apply(this,arguments);
+  try{cur().prompt=GEN;fillP()}catch(e){}
+};
+
+const btn=document.createElement('span');
+btn.textContent='🎮';btn.style.cssText='position:absolute;right:54px;top:16px';
+g('top').appendChild(btn);
+const ov=document.createElement('div');
+ov.style.cssText='display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;align-items:center;justify-content:center';
+ov.innerHTML='<div style="background:#fff;border-radius:18px;padding:18px;width:min(92vw,360px);text-align:center">'
+ +'<div id="gt" style="font-weight:bold;margin-bottom:6px"></div>'
+ +'<div id="gb" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0"></div>'
+ +'<div><select id="gd" style="padding:8px;border-radius:8px"><option value="0">简单</option><option value="1" selected>普通</option><option value="2">困难</option></select> '
+ +'<button id="gn">再来一局</button> <button id="gx" style="background:#999">关闭</button></div></div>';
+document.body.appendChild(ov);
+
+const cells=[];
+for(let i=0;i<9;i++){
+  const c=document.createElement('div');
+  c.style.cssText='height:84px;border-radius:14px;background:rgba(0,0,0,.06);display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:bold';
+  c.onclick=()=>userMove(i);
+  g('gb').appendChild(c);cells.push(c);
+}
+const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function win(b){
+  for(const l of L){const a=b[l[0]];if(a&&a===b[l[1]]&&a===b[l[2]])return a}
+  return b.every(x=>x)?'draw':null}
+function mm(b,p){
+  const w=win(b);if(w==='O')return 1;if(w==='X')return -1;if(w==='draw')return 0;
+  let best=p==='O'?-2:2;
+  for(let i=0;i<9;i++)if(!b[i]){
+    b[i]=p;const v=mm(b,p==='O'?'X':'O');b[i]='';
+    best=p==='O'?Math.max(best,v):Math.min(best,v)}
+  return best}
+function aiPick(b,lv){
+  const e=[];for(let i=0;i<9;i++)if(!b[i])e.push(i);
+  if(lv===0||(lv===1&&Math.random()<0.45))return e[Math.floor(Math.random()*e.length)];
+  let bs=-2,c=[];
+  for(const i of e){b[i]='O';const v=mm(b,'X');b[i]='';if(v>bs){bs=v;c=[i]}else if(v===bs)c.push(i)}
+  return c[Math.floor(Math.random()*c.length)]}
+
+let bd=[],over=false,lock=false,aiFirst=false,result='';
+function draw(){
+  cells.forEach((c,i)=>{
+    c.textContent=bd[i]==='X'?'✕':bd[i]==='O'?'○':'';
+    c.style.color=bd[i]==='X'?'#ff5c8a':'#555'});
+  g('gt').textContent=over?result:(lock?cur().name+' 在想…':'轮到你了（你是 ✕）')}
+function notify(w){
+  const lv=['简单','普通','困难'][+g('gd').value];
+  const msg='（游戏）我们刚下完一局井字棋，我执✕、你执○，难度'+lv+'，结果：'+(w==='X'?'我赢了':w==='O'?'你赢了':'平局')+'。';
+  H.push({role:'user',content:msg,t:Date.now()});saveH();
+  row('user',msg,H.length-1);
+  if(S.key)ask()}
+function check(){
+  const w=win(bd);
+  if(w){over=true;result=w==='X'?'你赢了！':w==='O'?cur().name+' 赢了':'平局';draw();notify(w)}}
+function aiTurn(){
+  if(over)return;
+  const i=aiPick(bd,+g('gd').value);
+  bd[i]='O';lock=false;check();draw()}
+function userMove(i){
+  if(over||lock||bd[i])return;
+  bd[i]='X';check();
+  if(!over){lock=true;draw();setTimeout(aiTurn,450)}else draw()}
+function newGame(){
+  bd=Array(9).fill('');over=false;lock=false;result='';
+  const first=aiFirst;aiFirst=!aiFirst;
+  draw();
+  if(first){lock=true;draw();setTimeout(aiTurn,450)}}
+btn.onclick=()=>{ov.style.display='flex';newGame()};
+g('gn').onclick=newGame;
+g('gx').onclick=()=>{ov.style.display='none'};
+})();
+</script>
