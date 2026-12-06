@@ -389,3 +389,18 @@ g('gn').onclick=newGame;
 g('gx').onclick=()=>{ov.style.display='none'};
 })();
 </script>
+<script>
+(function(){
+const GEN='你是一个友好、自然的陪伴型AI，说话简短口语化。（可以在设置里给我起名字，写上性格和设定）';
+document.getElementById('padd').addEventListener('click',function(){
+  const p=cur();
+  if(p&&p.prompt===DEF){p.prompt=GEN;p.name='新人设';sv('s',S);fillP()}
+});
+try{
+  const p0=S.personas[0];
+  if(S.personas.length===1&&p0.name==='林喻'&&p0.prompt===DEF&&!p0.avatar&&!S.key&&!S.uname&&!S.uav&&!H.length){
+    p0.name='小助手';p0.prompt=GEN;sv('s',S);render();
+  }
+}catch(e){}
+})();
+</script>
