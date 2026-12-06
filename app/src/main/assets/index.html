@@ -811,3 +811,73 @@ Android2.unlockExpired();pull();pushAll();
 if((S.sup&&S.sup.on)||S.pro)Android2.start();
 })();
 </script>
+<script>
+(function(){
+if(typeof Android2==='undefined')return;
+const g=id=>document.getElementById(id);
+const box=document.createElement('div');
+box.innerHTML='<b>自检面板</b> <span style="font-size:12px;color:#888">（测试各功能到底能不能用）</span>'
+ +'<div style="margin:6px 0"><button id="d1">检测全部状态</button> <button id="d2">测试联网（DeepSeek）</button></div>'
+ +'<div>用来测试的应用（来自"不准玩"名单）<select id="dsel"></select></div>'
+ +'<div style="margin:6px 0"><button id="d3">测试暂停该应用</button> <button id="d4">恢复该应用</button></div>'
+ +'<div style="margin:6px 0"><button id="d5">10秒后拉回测试</button> <button id="d6">10秒后发通知测试</button> <button id="d7">读取前台应用</button></div>'
+ +'<pre id="dgl" style="white-space:pre-wrap;word-break:break-all;background:#f6f6f6;border-radius:8px;padding:8px;font-size:12px;min-height:40px;margin:6px 0"></pre>'
+ +'<button id="d8" style="background:#999">清空记录</button><hr>';
+const an=g('opx').parentNode;an.parentNode.insertBefore(box,an);
+
+const pad=n=>(n<10?'0':'')+n;
+function log(t){
+  const d=new Date();
+  g('dgl').textContent='['+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())+'] '+t+'\n\n'+g('dgl').textContent}
+function fillSel(){
+  const s=g('dsel');s.innerHTML='';
+  let all=[];try{all=JSON.parse(Android.monApps())}catch(e){}
+  (S.sup&&S.sup.block||[]).forEach(p=>{
+    const o=document.createElement('option');o.value=p;
+    const f=all.find(a=>a.p===p);o.textContent=f?f.l:p;s.appendChild(o)});
+  if(!s.options.length){const o=document.createElement('option');o.value='';o.textContent='（还没选不准玩的应用）';s.appendChild(o)}}
+const og=g('gear').onclick;
+g('gear').onclick=function(){og.apply(this,arguments);fillSel()};
+
+g('d1').onclick=()=>{
+  let i={},d={};
+  try{i=JSON.parse(Android.monInfo())}catch(e){}
+  try{d=JSON.parse(Android2.diag())}catch(e){}
+  const y=v=>v?'✅':'❌';
+  let l=[];
+  l.push('Shizuku：'+(i.shizuku===2?'✅ 已授权':i.shizuku===1?'⚠️ 运行中但没授权':'❌ 没运行'));
+  l.push('使用情况访问：'+y(i.usage));
+  l.push('悬浮窗：'+y(i.overlay));
+  l.push('通知读取：'+y(i.notif));
+  l.push('后台服务：'+(d.running?'✅ 运行中':'❌ 没运行（开启监督或主动发消息后才会运行）'));
+  l.push('当前前台应用：'+(d.fg||'（空）'));
+  l.push('剩余锁定：'+(d.lockLeft||0)+' 秒');
+  l.push('被锁名单：'+(d.locked||'[]'));
+  l.push('警告次数：'+(d.strikes||0));
+  l.push('后台待收消息：'+(d.pend||0)+' 条');
+  log(l.join('\n'))};
+g('d2').onclick=()=>{log('正在测试联网，请稍等…');setTimeout(()=>log('联网结果：'+Android2.testNet()),50)};
+g('d3').onclick=()=>{
+  const p=g('dsel').value;if(!p){log('先到"选择不准玩的应用"里勾一个，保存后再来');return}
+  log('测试暂停 '+p+'\n'+Android2.testLock(p)+'\n→ 现在去打开那个应用，看看会不会弹出"已暂停"，打不开。测完点"恢复该应用"')};
+g('d4').onclick=()=>{
+  const p=g('dsel').value;if(!p){log('没有选应用');return}
+  log('恢复 '+p+'\n'+Android2.testUnlock(p))};
+g('d5').onclick=()=>{
+  Android2.testPull(10);
+  log('已安排：现在按 Home 键，去看别的应用。10 秒后如果被自动拉回这里，说明"强制拉回"可用；没被拉回，要去系统里打开"后台弹出界面"或"悬浮窗"权限。')};
+g('d6').onclick=()=>{
+  const r=Android2.testNotify(10);
+  log(r==='已安排'?'已安排：现在退出 App，10 秒后看通知栏有没有"测试通知"，没有的话检查通知权限和省电设置。':r)};
+g('d7').onclick=()=>{
+  try{Android2.start()}catch(e){}
+  Android2.testFg(8);
+  log('已安排：现在去打开任意一个别的应用，停在那里 8 秒，然后回到本软件，这里会出现它检测到的应用名。')};
+g('d8').onclick=()=>{g('dgl').textContent=''};
+function chk(){
+  let s='';try{s=Android2.tfg()}catch(e){}
+  if(s)log('前台应用检测结果：'+s)}
+setInterval(chk,2000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(chk,500)});
+})();
+</script>
