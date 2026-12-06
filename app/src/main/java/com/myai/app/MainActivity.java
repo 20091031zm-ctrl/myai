@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
             }
         });
         w.addJavascriptInterface(new Bridge(), "Android");
+        w.addJavascriptInterface(new Bridge2(this), "Android2");
         w.loadUrl("file:///android_asset/index.html");
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
