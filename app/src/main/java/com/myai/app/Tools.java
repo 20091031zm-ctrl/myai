@@ -3,6 +3,8 @@ package com.myai.app;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
 import java.util.Calendar;
 import java.util.LinkedHashMap;
 import org.json.JSONArray;
@@ -38,37 +40,44 @@ public class Tools {
         return false;
     }
 
-    public static String run(Context c, String name, String args) {
+    static JSONArray targets(JSONObject cfg, JSONArray req) {
+        JSONArray target = new JSONArray();
+        JSONArray bl = cfg.optJSONArray("block");
+        if (bl != null) {
+            for (int i = 0; i < bl.length(); i++) {
+                String p = bl.optString(i);
+                if (Lk.ok(p) && (req == null || req.length() == 0 || has(req, p))) target.put(p);
+            }
+        }
+        return target;
+    }
+
+    public static String run(final Context c, String name, String args) {
         try {
             SharedPreferences sp = c.getSharedPreferences("mon", 0);
             JSONObject cfg = new JSONObject(sp.getString("cfg", "{}"));
             JSONObject a = new JSONObject(args == null || args.trim().length() == 0 ? "{}" : args);
             long now = System.currentTimeMillis();
+            if (name.startsWith("ui_") && a.optInt("_u", 0) != 1) return "没有这个工具：" + name;
+
             if ("get_status".equals(name)) return status(c, sp, cfg, now);
+
             if ("lock_apps".equals(name)) {
                 if (!cfg.optBoolean("on", false)) return "失败：用户的监督总开关没开，你不能锁应用。";
                 if (!cfg.optBoolean("agent", false)) return "失败：用户没有允许你自己决定锁应用。";
-                JSONArray bl = cfg.optJSONArray("block");
-                JSONArray req = a.optJSONArray("packages");
-                JSONArray target = new JSONArray();
-                if (bl != null) {
-                    for (int i = 0; i < bl.length(); i++) {
-                        String p = bl.optString(i);
-                        if (Lk.ok(p) && (req == null || req.length() == 0 || has(req, p))) target.put(p);
-                    }
-                }
+                JSONArray target = targets(cfg, a.optJSONArray("packages"));
                 if (target.length() == 0) return "失败：没有可以锁的应用。你只能锁用户'不准玩'清单里的应用，清单为空，或者你指定的不在清单里。";
+                if (!Lk.up()) return "失败：Shizuku 没有运行或没授权，现在锁不了。";
                 int min = Math.max(1, Math.min(120, a.optInt("minutes", cfg.optInt("lockMin", 30))));
-                JSONArray all = new JSONArray(sp.getString("locked", "[]"));
-                for (int i = 0; i < all.length(); i++) if (!has(target, all.optString(i))) target.put(all.optString(i));
-                sp.edit().putLong("lockUntil", now + min * 60000L).apply();
+                long until = now + min * 60000L;
+                sp.edit().putLong("lockUntil", until).apply();
+                Lk.arm(c, until);
                 Lk.lock(sp, target);
                 return "已锁定" + target.length() + "个应用，" + min + "分钟后自动解锁。";
             }
-            if ("unlock_apps".equals(name)) {
-                Lk.unlock(sp);
-                return "已解锁全部应用。";
-            }
+
+            if ("unlock_apps".equals(name)) return Lk.unlock(sp);
+
             if ("pull_back".equals(name)) {
                 if (!cfg.optBoolean("on", false)) return "失败：监督总开关没开。";
                 Intent i = new Intent(c, MainActivity.class);
@@ -76,6 +85,35 @@ public class Tools {
                 c.startActivity(i);
                 return "已把用户叫回聊天界面（如果手机没给后台弹出权限，可能没成功）。";
             }
+
+            if ("ui_forcelock".equals(name)) {
+                if (!cfg.optBoolean("on", false)) return "失败：请先勾选「开启监督」并保存。";
+                JSONArray target = targets(cfg, null);
+                if (target.length() == 0) return "失败：'不准玩'名单是空的，先选应用并保存。";
+                if (!Lk.up()) return "失败：Shizuku 没有运行或没授权，没法锁。";
+                int min = Math.max(1, Math.min(240, a.optInt("minutes", cfg.optInt("lockMin", 30))));
+                long until = now + min * 60000L;
+                sp.edit().putLong("lockUntil", until).apply();
+                Lk.arm(c, until);
+                Lk.lock(sp, target);
+                return "已强制锁定" + target.length() + "个应用" + min + "分钟。想提前解开，点「解锁全部应用」。";
+            }
+
+            if ("ui_extra".equals(name)) {
+                sp.edit().putString("extra", a.optString("t", "")).apply();
+                return "ok";
+            }
+
+            if ("ui_pop".equals(name)) {
+                final int d = Math.max(0, Math.min(60, a.optInt("sec", 8)));
+                new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                    public void run() {
+                        Pop.show(c.getApplicationContext(), "测试弹窗", "收到这条，说明不打开软件也能弹出消息。");
+                    }
+                }, d * 1000L);
+                return "已安排，" + d + "秒后弹出。请现在按 Home 键回到桌面等着。没弹出的话，检查悬浮窗权限。";
+            }
+
             return "没有这个工具：" + name;
         } catch (Throwable e) {
             return "工具出错：" + e;
@@ -88,6 +126,7 @@ public class Tools {
         o.put("现在时间", cal.get(Calendar.YEAR) + "年" + (cal.get(Calendar.MONTH) + 1) + "月" + cal.get(Calendar.DAY_OF_MONTH) + "日 " + cal.get(Calendar.HOUR_OF_DAY) + ":" + String.format("%02d", cal.get(Calendar.MINUTE)));
         o.put("监督总开关", cfg.optBoolean("on", false) ? "开" : "关");
         o.put("允许你自己决定锁应用", cfg.optBoolean("agent", false) ? "是" : "否");
+        o.put("强制模式", cfg.optBoolean("hard", false) ? "开（违约超时系统直接锁）" : "关");
         JSONArray al = new JSONArray();
         JSONArray bl = cfg.optJSONArray("block");
         if (bl != null) {
