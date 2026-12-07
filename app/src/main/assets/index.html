@@ -1068,3 +1068,86 @@ setInterval(pushExtra,60000);
 pushExtra();
 })();
 </script>
+<script>
+(function(){
+if(!document.getElementById('xsd'))return;
+const g=id=>document.getElementById(id);
+const pad=n=>(n<10?'0':'')+n;
+
+const mb=document.createElement('button');
+mb.textContent='＋';
+mb.style.cssText='background:#fff;color:#ff8fab;border:2px solid #ff8fab;width:42px;padding:0;font-size:22px;line-height:1;flex:none';
+const bar=g('bar'),goBtn=g('go');
+bar.insertBefore(mb,goBtn);
+try{g('top').querySelectorAll('span').forEach(s=>{if(s.textContent==='💰')s.style.display='none'})}catch(e){}
+
+const pn=document.createElement('div');
+pn.style.cssText='display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:25;align-items:flex-end';
+pn.innerHTML='<div style="background:#fff;width:100%;border-radius:18px 18px 0 0;padding:18px 16px 24px;box-sizing:border-box">'
+ +'<div style="display:flex;gap:14px;flex-wrap:wrap">'
+ +'<div id="pnx" style="width:76px;text-align:center"><div style="width:56px;height:56px;margin:0 auto;border-radius:16px;background:linear-gradient(135deg,#ffe29a,#ffb45a);display:flex;align-items:center;justify-content:center;font-size:28px">💰</div><div style="font-size:13px;margin-top:6px">转账</div></div>'
+ +'</div>'
+ +'<button id="pnc" style="display:block;width:100%;margin-top:18px;background:#eee;color:#555">取消</button></div>';
+document.body.appendChild(pn);
+mb.onclick=()=>{pn.style.display='flex'};
+g('pnc').onclick=()=>{pn.style.display='none'};
+pn.addEventListener('click',e=>{if(e.target===pn)pn.style.display='none'});
+
+const tf=document.createElement('div');
+tf.style.cssText='display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;align-items:center;justify-content:center';
+const IS='width:100%;margin:4px 0 8px;padding:10px;font-size:15px;border:1px solid #ccc;border-radius:8px;box-sizing:border-box';
+tf.innerHTML='<div style="background:#fff;border-radius:18px;padding:16px;width:min(94vw,380px);max-height:92vh;overflow:auto">'
+ +'<b>💰 转账</b> <span style="font-size:12px;color:#888">（小屋币：虚拟币，只在这个软件里用，不是真钱）</span>'
+ +'<div id="tbal" style="font-size:18px;margin:8px 0"></div>'
+ +'<button id="tal" style="margin-bottom:6px">领取今日零花钱 +100</button>'
+ +'<div style="display:flex;gap:6px;margin:6px 0"><button id="tm1" style="flex:1;background:#ff8fab">转给 TA</button><button id="tm2" style="flex:1;background:#bbb">让 TA 转给我</button></div>'
+ +'<div>金额<input id="tam" type="text" placeholder="比如 50" style="'+IS+'"></div>'
+ +'<div>备注（可不填）<input id="tno" type="text" placeholder="比如：请你喝奶茶" style="'+IS+'"></div>'
+ +'<button id="tgo" style="width:100%">确认</button>'
+ +'<div id="tms" style="color:#e0557a;font-size:13px;min-height:16px;margin:4px 0"></div><hr>'
+ +'<b>最近记录</b><pre id="tlg" style="white-space:pre-wrap;font-size:12px;background:#f6f6f6;border-radius:8px;padding:8px;min-height:30px"></pre>'
+ +'<button id="tcl" style="background:#999;width:100%">关闭</button></div>';
+document.body.appendChild(tf);
+
+let mode='out';
+function setMode(m){
+  mode=m;
+  g('tm1').style.background=m==='out'?'#ff8fab':'#bbb';
+  g('tm2').style.background=m==='in'?'#ff8fab':'#bbb';
+  g('tgo').textContent=m==='out'?'确认转给 TA':'请 TA 转给我'}
+function show(){
+  g('tbal').textContent='余额：'+S.coin+' 小屋币　TA 收到过：'+S.aiGot;
+  g('tlg').textContent=(S.clog||[]).map(c=>{const d=new Date(c.t);return pad(d.getMonth()+1)+'/'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())+'  '+c.x}).join('\n')||'（还没有记录）'}
+function msg(t){g('tms').textContent=t}
+g('pnx').onclick=()=>{pn.style.display='none';msg('');show();setMode('out');tf.style.display='flex'};
+g('tcl').onclick=()=>{tf.style.display='none'};
+g('tm1').onclick=()=>setMode('out');
+g('tm2').onclick=()=>setMode('in');
+g('tal').onclick=()=>{
+  const d=new Date(),k=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+  if(S.allow===k){msg('今天已经领过啦');return}
+  S.allow=k;S.coin+=100;S.clog=S.clog||[];S.clog.unshift({t:Date.now(),x:'领取零花钱 +100'});S.clog=S.clog.slice(0,20);sv('s',S);show();msg('领到了 +100')};
+g('tgo').onclick=()=>{
+  if(!S.key){msg('先在设置里填 API Key');return}
+  const n=parseInt(g('tam').value);
+  if(!(n>=1)){msg('请输入金额');return}
+  const note=g('tno').value.trim().slice(0,30);
+  const now=Date.now();
+  if(mode==='out'){
+    if(n>1000){msg('单次最多 1000');return}
+    if(n>S.coin){msg('余额不够');return}
+    S.coin-=n;S.aiGot+=n;
+    S.clog=S.clog||[];S.clog.unshift({t:now,x:'转给 TA '+n+(note?'｜'+note:'')});S.clog=S.clog.slice(0,20);sv('s',S);
+    const content='💰转账 '+n+' 小屋币'+(note?'｜'+note:'');
+    H.push({role:'user',content:content,t:now});saveH();
+    row('user',content,H.length-1,now)
+  }else{
+    if(n>200){msg('单次最多请求 200');return}
+    const content='（我想请你转给我 '+n+' 小屋币'+(note?'，理由：'+note:'')+'。小屋币是游戏里的虚拟币，你可以按你的人设答应、拒绝、讨价还价或逗我。答应的话，用 [[转账:金额|备注]] 转给我，金额不能超过'+n+'。）';
+    H.push({role:'user',content:content,t:now});saveH();
+    row('user',content,H.length-1,now)}
+  g('tam').value='';g('tno').value='';
+  tf.style.display='none';
+  ask()};
+})();
+</script>
