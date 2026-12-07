@@ -148,8 +148,11 @@ public class MonService extends Service {
                     JSONObject c = new JSONObject(sp.getString("cfg", "{}"));
                     String key = c.optString("key", "");
                     if (key.length() == 0) return;
+                    boolean agent = c.optBoolean("agent", false) && c.optBoolean("on", false);
                     String sys = c.optString("sys", "")
-                        + "\n\n【这条是你主动发给用户的消息，不是回复用户。像真人发微信一样，说1到3条简短的话，每条之间只用 ||| 分隔，不要解释这个格式，不要写时间戳。用户已经同意你监督TA，按你的人设自然地说。】\n现在的情况：" + what;
+                        + "\n\n【这条是你主动发给用户的消息，不是回复用户。像真人发微信一样，说1到3条简短的话，每条之间只用 ||| 分隔，不要解释这个格式，不要写时间戳。用户已经同意你监督TA，按你的人设自然地说。】"
+                        + (agent ? Tools.NOTE : "")
+                        + "\n现在的情况：" + what;
                     JSONArray msgs = new JSONArray();
                     msgs.put(new JSONObject().put("role", "system").put("content", sys));
                     JSONArray hist = c.optJSONArray("hist");
@@ -160,9 +163,37 @@ public class MonService extends Service {
                         }
                     }
                     msgs.put(new JSONObject().put("role", "user").put("content", "（系统提示：请按上面的情况，主动给我发消息。）"));
-                    JSONObject body = new JSONObject().put("model", c.optString("model", "deepseek-v4-flash")).put("messages", msgs);
-                    JSONObject j = new JSONObject(post(key, body.toString()));
-                    String text = j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();
+                    JSONArray tools = agent ? new JSONArray(Tools.schema()) : null;
+                    String text = "";
+                    for (int round = 0; round < 6; round++) {
+                        if (round >= 4) tools = null;
+                        JSONObject body = new JSONObject().put("model", c.optString("model", "deepseek-v4-flash")).put("messages", msgs);
+                        if (tools != null) body.put("tools", tools);
+                        JSONObject j = new JSONObject(post(key, body.toString()));
+                        if (!j.has("choices")) {
+                            if (tools != null) {
+                                tools = null;
+                                continue;
+                            }
+                            return;
+                        }
+                        JSONObject m = j.getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+                        JSONArray tc = m.optJSONArray("tool_calls");
+                        if (tools != null && tc != null && tc.length() > 0) {
+                            JSONObject am = new JSONObject().put("role", "assistant").put("content", m.isNull("content") ? "" : m.optString("content", "")).put("tool_calls", tc);
+                            if (m.has("reasoning_content") && !m.isNull("reasoning_content")) am.put("reasoning_content", m.optString("reasoning_content", ""));
+                            msgs.put(am);
+                            for (int i = 0; i < tc.length(); i++) {
+                                JSONObject t = tc.getJSONObject(i);
+                                JSONObject f = t.getJSONObject("function");
+                                String r = Tools.run(MonService.this, f.optString("name"), f.optString("arguments", "{}"));
+                                msgs.put(new JSONObject().put("role", "tool").put("tool_call_id", t.optString("id")).put("content", r));
+                            }
+                            continue;
+                        }
+                        text = m.isNull("content") ? "" : m.optString("content", "").trim();
+                        break;
+                    }
                     if (text.length() == 0) return;
                     savePending(MonService.this, text);
                     notifyMsg(c.optString("name", "TA"), text);
@@ -279,7 +310,7 @@ public class MonService extends Service {
                 }).start();
                 speak("用户一直不听话，累计" + strikes + "次警告，你把这些不准玩的应用锁了" + lockMin + "分钟。");
             } else {
-                speak("用户在玩被你禁止的「" + lab + "」，已经超过" + grace + "秒，你把用户强制叫回来了，这是第" + strikes + "次警告，累计" + max + "次就会锁定。");
+                speak("用户在玩被你禁止的「" + lab + "」，已经超过" + grace + "秒，你把用户强制叫回来了，这是第" + strikes + "次警告，累计" + max + "次就会锁定。你可以先查看情况，再决定是只劝说，还是现在就锁。");
             }
             ed.apply();
             pullBack();
