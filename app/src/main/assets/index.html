@@ -943,3 +943,128 @@ window.onReply=function(id,txt){
   _or(id,txt)};
 })();
 </script>
+<script>
+(function(){
+if(typeof Android2==='undefined'||!document.getElementById('sp'))return;
+const g=id=>document.getElementById(id);
+const MOODS={平静:'😌',开心:'😊',期待:'🥰',害羞:'😳',撒娇:'🥺',吃醋:'😒',生气:'😠',委屈:'😢',难过:'😞',担心:'😟',无聊:'🥱',困:'😴'};
+const DEFBAN=['你想聊什么','有什么可以帮你','随时告诉我','我会一直陪着你','我理解你的感受','作为AI','反问对方是不是忘了（比如"忘了？""不记得了？"）','连续用好几个很短的命令句或否定句回话（比如"自己记好。""不知道。""我只管叫你。"）','每句话都用同一种语气或句式收尾'].join('\n');
+if(S.emo===undefined)S.emo=true;
+if(S.anti===undefined)S.anti=true;
+if(S.ban===undefined)S.ban=DEFBAN;
+if(!S.sup)S.sup={};
+sv('s',S);
+
+const an=g('opx').parentNode;
+const box=document.createElement('div');
+box.innerHTML='<b>强制与自主</b>'
+ +'<div><label><input type="checkbox" id="hdm"> 强制模式：在"不准玩"的应用里超过设定秒数，不再警告，系统直接锁（需先开启监督并保存）</label></div>'
+ +'<div style="margin:6px 0">立即强制锁定 <input id="fln" type="text" value="30" style="width:60px"> 分钟 <button id="fl">立即锁定</button> <button id="fpop">测试弹窗</button></div>'
+ +'<div id="fres" style="font-size:13px;color:#e0557a;min-height:16px;margin-bottom:6px"></div>'
+ +'<div><label><input type="checkbox" id="emo"> 自主情绪（TA 的心情会变，会影响说话方式，聊天顶部会显示心情）</label></div>'
+ +'<div><label><input type="checkbox" id="ant"> 自动避免重复和机械的说法（发现重复会让 AI 重说一次）</label></div>'
+ +'<b>禁用句式 / 说法</b> <span style="font-size:12px;color:#888">（每行一条，可以写具体的话，也可以写一类句式；想精确匹配可以用 /正则/）</span>'
+ +'<textarea id="ban" rows="7"></textarea><button id="banr">恢复默认清单</button><hr>';
+an.parentNode.insertBefore(box,an);
+
+function lines(){return String(S.ban||'').split('\n').map(x=>x.trim()).filter(x=>x)}
+function moodNote(tag){
+  if(!S.emo)return '';
+  const md=cur().mood,now=Date.now();
+  let t='\n\n【自主情绪】你是有情绪的人，不是客服。你的情绪会随聊天内容、时间和用户的态度自己变化，并真实地影响你的语气、话的长短和态度：开心时话多爱接话，生气或委屈时话少、嘴硬、冷淡，困了会迷糊，吃醋会酸，担心会唠叨。不用总是顺着用户，可以有自己的小脾气和想法。';
+  if(md&&md.w&&now-md.t<6*3600000)t+='\n你上一次的情绪是「'+md.w+'」（'+Math.max(1,Math.round((now-md.t)/60000))+'分钟前），情绪不会瞬间消失，请自然地延续或慢慢转变。';
+  const hr=new Date().getHours();
+  if(hr<5)t+='\n现在是深夜，你可能会犯困，或者担心用户熬夜。';
+  if(tag)t+='\n每次回复的最后另起一行，用 [[情绪:词]] 标出你此刻的情绪，词只能从这些里选：'+Object.keys(MOODS).join('、')+'。这一行用户看不到，不要解释它，也不要提到它。';
+  return t}
+function banNote(){
+  const L=lines();let t='';
+  if(L.length)t+='\n\n【禁止的说法和句式】下面这些说法和句式不要出现，也不要换个说法表达同样的意思：\n'+L.map(x=>'- '+x).join('\n');
+  if(S.anti)t+='\n\n【说话要像真人】不要重复你前面几轮用过的说法、开头和结尾；不要总用很短的单句回话，可以多说一两句，接住用户的话，带上自己的想法、细节或追问；每次的句式都要有变化。';
+  return t}
+function hardNote(){
+  if(!(S.sup&&S.sup.on&&S.sup.hard))return '';
+  return '\n\n【强制模式】用户开了强制模式：只要用户在"不准玩"的应用里超时，系统会直接锁，不再给第二次机会。如果用户在聊天里明确要继续玩清单里的应用、不听劝，你要直接调用 lock_apps，不用再劝一轮。按你的人设表态，不要假装你能撤销系统的锁。'}
+function pushExtra(){try{Android2.tool('ui_extra',JSON.stringify({_u:1,t:moodNote(false)+banNote()+hardNote()}))}catch(e){}}
+
+const ob=buildMsgs;
+buildMsgs=function(extra){return ob((extra||'')+moodNote(true)+banNote()+hardNote())};
+
+const _st=setTitle;
+setTitle=function(){
+  _st();
+  if(!S.emo)return;
+  const md=cur().mood;
+  if(!md||!MOODS[md.w]||Date.now()-md.t>6*3600000)return;
+  const s=document.createElement('span');
+  s.style.cssText='font-size:12px;color:#888;margin-left:4px';
+  s.textContent=MOODS[md.w]+md.w;
+  g('ptitle').appendChild(s)};
+setTitle();
+
+function bg(s){return s.replace(/[\s。，！？!?,.~…、]/g,'')}
+function bigrams(s){const a=new Set();for(let i=0;i<s.length-1;i++)a.add(s.substr(i,2));return a}
+function sim(a,b){
+  if(a===b)return 1;
+  const A=bigrams(a),B=bigrams(b);
+  if(!A.size||!B.size)return 0;
+  let n=0;A.forEach(x=>{if(B.has(x))n++});
+  return n/(A.size+B.size-n)}
+function violation(c){
+  const flat=c.replace(/\|\|\|/g,' ').replace(/\s+/g,'');
+  for(const l of lines()){
+    const m=l.match(/^\/(.+)\/$/);
+    if(m){let re=null;try{re=new RegExp(m[1])}catch(e){}if(re&&re.test(c))return '用了被禁止的句式：'+l}
+    else if(l.length<=12&&flat.indexOf(l.replace(/\s+/g,''))>=0)return '用了被禁止的说法「'+l+'」'}
+  if(S.anti){
+    const now=c.split('|||').map(bg).filter(x=>x.length>=3);
+    const old=[];
+    H.filter(x=>x.role==='assistant').slice(-8).forEach(x=>x.content.split('|||').forEach(y=>{const z=bg(y);if(z.length>=3)old.push(z)}));
+    for(const a of now)for(const b of old)if(sim(a,b)>=0.75)return '和前面说过的话重复了「'+a+'」'}
+  return ''}
+
+const retry={};
+const oR=window.onReply;
+window.onReply=function(id,txt){
+  if(!/^\d{10,}$/.test(String(id))){oR(id,txt);return}
+  let j;try{j=JSON.parse(txt)}catch(e){oR(id,txt);return}
+  const m=j&&j.choices&&j.choices[0]&&j.choices[0].message;
+  if(!m||(m.tool_calls&&m.tool_calls.length)){oR(id,txt);return}
+  let c=String(m.content||'');
+  const re=/\[\[情绪[:：]\s*([^\]\n]*?)\s*\]\]/g;
+  let w=null,mm;
+  while((mm=re.exec(c)))w=mm[1];
+  c=c.replace(re,'').replace(/\n{3,}/g,'\n\n').trim();
+  const bad=violation(c);
+  if(bad&&!retry[id]&&S.key){
+    retry[id]=1;
+    Android.send(id,JSON.stringify({model:S.model,messages:buildMsgs('\n\n【重要】你刚才准备说的话不合格：'+bad+'。请完全换一种说法和句式重新回复，意思可以不变，但不要再用类似的话。')}),S.key);
+    return}
+  delete retry[id];
+  m.content=c;
+  if(w&&MOODS[w]){cur().mood={w:w,t:Date.now()};sv('s',S);setTitle();pushExtra()}
+  oR(id,JSON.stringify(j))};
+
+const og=g('gear').onclick;
+g('gear').onclick=function(){
+  og.apply(this,arguments);
+  g('hdm').checked=!!S.sup.hard;g('emo').checked=S.emo;g('ant').checked=S.anti;g('ban').value=S.ban;g('fres').textContent=''};
+const osv=g('save').onclick;
+g('save').onclick=function(){
+  S.sup.hard=g('hdm').checked;S.emo=g('emo').checked;S.anti=g('ant').checked;S.ban=g('ban').value;
+  sv('s',S);
+  osv.apply(this,arguments);
+  setTitle();pushExtra()};
+g('banr').onclick=()=>{g('ban').value=DEFBAN};
+g('fl').onclick=()=>{
+  let r='';
+  try{r=Android2.tool('ui_forcelock',JSON.stringify({minutes:parseInt(g('fln').value)||30,_u:1}))}catch(e){r=String(e)}
+  g('fres').textContent=r};
+g('fpop').onclick=()=>{
+  let r='';
+  try{r=Android2.tool('ui_pop',JSON.stringify({sec:8,_u:1}))}catch(e){r=String(e)}
+  g('fres').textContent=r};
+setInterval(pushExtra,60000);
+pushExtra();
+})();
+</script>
