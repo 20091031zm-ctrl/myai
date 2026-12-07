@@ -881,3 +881,65 @@ setInterval(chk,2000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(chk,500)});
 })();
 </script>
+<script>
+(function(){
+if(typeof Android2==='undefined'||!document.getElementById('sp'))return;
+const g=id=>document.getElementById(id);
+const NOTE='\n\n【你的工具】你有工具可以用：get_status 查看现在的情况和用户允许你管的应用清单；lock_apps 锁定应用；unlock_apps 解锁；pull_back 把用户叫回聊天。做决定前先调用 get_status。用户问你能做什么、被允许什么时，先调用 get_status 再回答，不要凭感觉说不会。原则：先劝说和警告，用户明显违约又劝不动才锁；锁之前要在消息里说清楚原因；用户认错或答应后可以提前解锁；你只能管用户"不准玩"清单里的应用。';
+if(!S.sup)S.sup={};
+g('sp').parentNode.insertAdjacentHTML('afterend','<div><label><input type="checkbox" id="sag"> 允许 AI 自己决定锁应用、把我叫回来（只能管"不准玩"名单里的应用，会自动解锁）</label></div>');
+const og=g('gear').onclick;
+g('gear').onclick=function(){og.apply(this,arguments);g('sag').checked=!!S.sup.agent};
+const osv=g('save').onclick;
+g('save').onclick=function(){S.sup.agent=g('sag').checked;sv('s',S);osv.apply(this,arguments)};
+
+function agentNote(){return(S.sup&&S.sup.on&&S.sup.agent)?NOTE:''}
+const ob=buildMsgs;
+buildMsgs=function(extra){return ob((extra||'')+agentNote())};
+
+const reqs={};
+const LB={get_status:'查看情况',lock_apps:'锁定应用',unlock_apps:'解锁应用',pull_back:'叫你回来'};
+function note(id,t){
+  const b=pending[id];if(!b)return;
+  const rw=b.closest('.row');if(!rw)return;
+  const d=document.createElement('div');
+  d.style.cssText='text-align:center;font-size:12px;color:#999;margin:6px 0';
+  d.textContent=t;rw.parentNode.insertBefore(d,rw)}
+function callAI(id){
+  const r=reqs[id];
+  const body={model:S.model,messages:r.msgs};
+  if(r.tools)body.tools=r.tools;
+  Android.send(id,JSON.stringify(body),S.key)}
+ask=function(){
+  const id=String(Date.now());
+  pending[id]=row('assistant','...');
+  let tools=null;
+  if(S.sup&&S.sup.on&&S.sup.agent){try{tools=JSON.parse(Android2.toolsSchema())}catch(e){}}
+  reqs[id]={msgs:buildMsgs(),tools:tools,round:0};
+  callAI(id)};
+
+const _or=window.onReply;
+window.onReply=function(id,txt){
+  const r=reqs[id];
+  if(r){
+    try{
+      const j=JSON.parse(txt);
+      if(j.error&&r.tools&&!r.retried){r.retried=true;r.tools=null;callAI(id);return}
+      const m=j.choices&&j.choices[0]&&j.choices[0].message;
+      if(m&&r.tools&&m.tool_calls&&m.tool_calls.length&&r.round<4){
+        r.round++;
+        if(r.round>=3)r.tools=null;
+        const am={role:'assistant',content:m.content||'',tool_calls:m.tool_calls};
+        if(m.reasoning_content)am.reasoning_content=m.reasoning_content;
+        r.msgs.push(am);
+        m.tool_calls.forEach(tc=>{
+          let res;
+          try{res=String(Android2.tool(tc.function.name,tc.function.arguments||'{}'))}catch(e){res='工具出错：'+e}
+          r.msgs.push({role:'tool',tool_call_id:tc.id,content:res});
+          note(id,'🔧 '+(LB[tc.function.name]||tc.function.name)+'：'+res.replace(/\s+/g,' ').slice(0,50))});
+        callAI(id);return}
+    }catch(e){}
+    delete reqs[id]}
+  _or(id,txt)};
+})();
+</script>
