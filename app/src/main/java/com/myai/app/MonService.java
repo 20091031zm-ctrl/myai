@@ -26,7 +26,7 @@ import org.json.JSONObject;
 
 public class MonService extends Service {
     Handler h = new Handler(Looper.getMainLooper());
-    long lastT = 0, lastPull = 0, lastBlockEv = 0, since = 0;
+    long lastT = 0, lastPull = 0, lastBlockEv = 0, since = 0, lastRetry = 0;
     String cur = "";
     boolean pulled = false;
     int nid = 100;
@@ -56,6 +56,22 @@ public class MonService extends Service {
         h.removeCallbacks(tick);
         h.post(tick);
         return START_STICKY;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        try {
+            Intent i = new Intent(getApplicationContext(), MonService.class);
+            if (Build.VERSION.SDK_INT >= 26) getApplicationContext().startForegroundService(i);
+            else getApplicationContext().startService(i);
+        } catch (Throwable e) {
+            new Thread(new Runnable() {
+                public void run() {
+                    Sh.run("am start-foreground-service -n com.myai.app/.MonService");
+                }
+            }).start();
+        }
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override
@@ -151,6 +167,7 @@ public class MonService extends Service {
                     boolean agent = c.optBoolean("agent", false) && c.optBoolean("on", false);
                     String sys = c.optString("sys", "")
                         + "\n\n【这条是你主动发给用户的消息，不是回复用户。像真人发微信一样，说1到3条简短的话，每条之间只用 ||| 分隔，不要解释这个格式，不要写时间戳。用户已经同意你监督TA，按你的人设自然地说。】"
+                        + sp.getString("extra", "")
                         + (agent ? Tools.NOTE : "")
                         + "\n现在的情况：" + what;
                     JSONArray msgs = new JSONArray();
@@ -196,9 +213,19 @@ public class MonService extends Service {
                     }
                     if (text.length() == 0) return;
                     savePending(MonService.this, text);
-                    notifyMsg(c.optString("name", "TA"), text);
+                    String nm = c.optString("name", "TA");
+                    notifyMsg(nm, text);
+                    if (!getPackageName().equals(cur)) Pop.show(getApplicationContext(), nm, text.replace("|||", "\n"));
                 } catch (Throwable e) {
                 }
+            }
+        }).start();
+    }
+
+    void unlockAsync() {
+        new Thread(new Runnable() {
+            public void run() {
+                Lk.unlock(getSharedPreferences("mon", 0));
             }
         }).start();
     }
@@ -219,11 +246,10 @@ public class MonService extends Service {
         if (lockUntil > 0 && (now >= lockUntil || !on)) {
             sp.edit().putLong("lockUntil", 0).apply();
             lockUntil = 0;
-            new Thread(new Runnable() {
-                public void run() {
-                    Lk.unlock(getSharedPreferences("mon", 0));
-                }
-            }).start();
+            unlockAsync();
+        } else if (lockUntil == 0 && now - lastRetry > 60000 && !sp.getString("locked", "[]").equals("[]")) {
+            lastRetry = now;
+            unlockAsync();
         }
 
         UsageStatsManager u = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
@@ -279,6 +305,7 @@ public class MonService extends Service {
         int grace = c.optInt("grace", 20);
         int max = c.optInt("max", 3);
         int lockMin = c.optInt("lockMin", 30);
+        boolean hard = c.optBoolean("hard", false);
 
         if (now < lockUntil) {
             if (now - lastPull > 3000) {
@@ -298,17 +325,21 @@ public class MonService extends Service {
             int strikes = sp.getInt("strikes", 0);
             if (now - sp.getLong("strikeT", 0) > 3600000L) strikes = 0;
             strikes++;
+            if (hard) strikes = Math.max(strikes, max);
             SharedPreferences.Editor ed = sp.edit();
             ed.putInt("strikes", strikes).putLong("strikeT", now);
             if (strikes >= max) {
-                ed.putLong("lockUntil", now + lockMin * 60000L).putInt("strikes", 0);
+                long until = now + lockMin * 60000L;
+                ed.putLong("lockUntil", until).putInt("strikes", 0);
+                Lk.arm(this, until);
                 final JSONArray blf = bl;
                 new Thread(new Runnable() {
                     public void run() {
                         Lk.lock(getSharedPreferences("mon", 0), blf);
                     }
                 }).start();
-                speak("用户一直不听话，累计" + strikes + "次警告，你把这些不准玩的应用锁了" + lockMin + "分钟。");
+                if (hard) speak("用户开了强制模式，在「" + lab + "」里超过" + grace + "秒，没有再警告，你直接把这些不准玩的应用锁了" + lockMin + "分钟。");
+                else speak("用户一直不听话，累计" + strikes + "次警告，你把这些不准玩的应用锁了" + lockMin + "分钟。");
             } else {
                 speak("用户在玩被你禁止的「" + lab + "」，已经超过" + grace + "秒，你把用户强制叫回来了，这是第" + strikes + "次警告，累计" + max + "次就会锁定。你可以先查看情况，再决定是只劝说，还是现在就锁。");
             }
