@@ -33,6 +33,16 @@ public class Bridge2 {
     }
 
     @JavascriptInterface
+    public String tool(String name, String args) {
+        return Tools.run(ctx, name, args);
+    }
+
+    @JavascriptInterface
+    public String toolsSchema() {
+        return Tools.schema();
+    }
+
+    @JavascriptInterface
     public String pending() {
         return MonService.takePending(ctx);
     }
