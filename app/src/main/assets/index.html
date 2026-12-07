@@ -1070,6 +1070,102 @@ pushExtra();
 </script>
 <script>
 (function(){
+const g=id=>document.getElementById(id);
+const day=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const pad=n=>(n<10?'0':'')+n;
+if(S.coin===undefined)S.coin=500;
+if(!S.clog)S.clog=[];
+if(!S.aiGot)S.aiGot=0;
+sv('s',S);
+function logx(x){S.clog.unshift({t:Date.now(),x:x});S.clog=S.clog.slice(0,20);sv('s',S)}
+
+const st=document.createElement('style');
+st.textContent='.xf{background:linear-gradient(135deg,#ffe29a,#ffb45a)!important;color:#5a3a00!important;border:1px solid #fff!important;font-weight:bold}.xf::after{content:"虚拟币 · 仅游戏内";display:block;font-size:11px;font-weight:normal;opacity:.7;margin-top:4px}';
+document.head.appendChild(st);
+const _row=row;
+row=function(role,text,idx,t){
+  const b=_row(role,text,idx,t);
+  if(String(text).indexOf('💰')===0)b.classList.add('xf');
+  return b};
+
+const btn=document.createElement('span');
+btn.textContent='💰';btn.style.cssText='position:absolute;right:94px;top:16px';
+g('top').appendChild(btn);
+const ov=document.createElement('div');
+ov.style.cssText='display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;align-items:center;justify-content:center';
+const IS='width:100%;margin:4px 0 8px;padding:10px;font-size:15px;border:1px solid #ccc;border-radius:8px;box-sizing:border-box';
+ov.innerHTML='<div style="background:#fff;border-radius:18px;padding:16px;width:min(94vw,380px);max-height:92vh;overflow:auto">'
+ +'<b>💰 小屋币</b> <span style="font-size:12px;color:#888">（虚拟币，只在这个软件里用，不是真钱）</span>'
+ +'<div id="xbal" style="font-size:18px;margin:8px 0"></div>'
+ +'<button id="xal">领取今日零花钱 +100</button><hr>'
+ +'<div>转给 TA 的金额<input id="xam" type="text" placeholder="比如 50" style="'+IS+'"></div>'
+ +'<div>备注（可不填）<input id="xno" type="text" placeholder="比如：请你喝奶茶" style="'+IS+'"></div>'
+ +'<button id="xsd">转账</button>'
+ +'<div id="xms" style="color:#e0557a;font-size:13px;min-height:16px;margin:4px 0"></div><hr>'
+ +'<b>最近记录</b><pre id="xlg" style="white-space:pre-wrap;font-size:12px;background:#f6f6f6;border-radius:8px;padding:8px;min-height:30px"></pre>'
+ +'<button id="xcl" style="background:#999">关闭</button></div>';
+document.body.appendChild(ov);
+
+function show(){
+  g('xbal').textContent='余额：'+S.coin+' 小屋币　TA 一共收到：'+S.aiGot;
+  g('xlg').textContent=S.clog.map(c=>{const d=new Date(c.t);return pad(d.getMonth()+1)+'/'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())+'  '+c.x}).join('\n')||'（还没有记录）'}
+function msg(t){g('xms').textContent=t}
+btn.onclick=()=>{msg('');show();ov.style.display='flex'};
+g('xcl').onclick=()=>{ov.style.display='none'};
+g('xal').onclick=()=>{
+  if(S.allow===day()){msg('今天已经领过啦');return}
+  S.allow=day();S.coin+=100;logx('领取零花钱 +100');show();msg('领到了 +100')};
+g('xsd').onclick=()=>{
+  const n=parseInt(g('xam').value);
+  if(!(n>=1)){msg('请输入金额');return}
+  if(n>1000){msg('单次最多 1000');return}
+  if(n>S.coin){msg('余额不够');return}
+  if(!S.key){msg('先在设置里填 API Key');return}
+  const note=g('xno').value.trim().slice(0,30);
+  S.coin-=n;S.aiGot+=n;logx('转给 TA '+n+(note?'｜'+note:''));
+  const content='💰转账 '+n+' 小屋币'+(note?'｜'+note:'');
+  const now=Date.now();
+  H.push({role:'user',content:content,t:now});saveH();
+  row('user',content,H.length-1,now);
+  g('xam').value='';g('xno').value='';
+  ov.style.display='none';
+  ask()};
+
+function xnote(){
+  return '\n\n【模拟转账】聊天里有个游戏内的虚拟货币"小屋币"，不是真钱。用户转给你的钱会以"💰转账 N 小屋币｜备注"这样的消息出现，按你的人设自然回应（收下、害羞、推脱、调侃、吃醋都行，别每次反应一样）。你也可以主动给用户转账：在回复最后另起一行写 [[转账:金额|备注]]，金额1到200，要有理由（奖励、哄人、红包），一天最多3次，不要频繁。现在用户的余额是'+S.coin+'，你一共收到'+S.aiGot+'。不要涉及现实里的真实支付，也不要教用户转真钱。'}
+const ob=buildMsgs;
+buildMsgs=function(extra){return ob((extra||'')+xnote())};
+
+const xf={};
+function give(x){
+  const n=Math.max(1,Math.min(200,x.n));
+  if(S.aiDay!==day()){S.aiDay=day();S.aiN=0}
+  if((S.aiN||0)>=3)return;
+  S.aiN=(S.aiN||0)+1;
+  S.coin+=n;logx('TA 转给你 '+n+(x.note?'｜'+x.note:''));
+  const content='💰转账 '+n+' 小屋币'+(x.note?'｜'+x.note:'');
+  const now=Date.now();
+  H.push({role:'assistant',content:content,t:now});saveH();
+  const idx=H.length-1,g0=gen;
+  setTimeout(()=>{if(g0===gen)row('assistant',content,idx,now)},2500)}
+const oR=window.onReply;
+window.onReply=function(id,txt){
+  if(!/^\d{10,}$/.test(String(id))){oR(id,txt);return}
+  let j;try{j=JSON.parse(txt)}catch(e){oR(id,txt);return}
+  const m=j&&j.choices&&j.choices[0]&&j.choices[0].message;
+  if(m&&!(m.tool_calls&&m.tool_calls.length)&&typeof m.content==='string'){
+    delete xf[id];
+    const re=/\[\[转账[:：]\s*(\d+)\s*(?:[|｜]\s*([^\]\n]*?))?\s*\]\]/g;
+    let mm,got=null;
+    while((mm=re.exec(m.content)))got={n:parseInt(mm[1]),note:(mm[2]||'').trim().slice(0,30)};
+    if(got){m.content=m.content.replace(re,'').trim()||'给你';xf[id]=got;txt=JSON.stringify(j)}}
+  oR(id,txt);
+  if(xf[id]&&!pending[id]){const x=xf[id];delete xf[id];give(x)}};
+render();
+})();
+</script>
+<script>
+(function(){
 if(!document.getElementById('xsd'))return;
 const g=id=>document.getElementById(id);
 const pad=n=>(n<10?'0':'')+n;
