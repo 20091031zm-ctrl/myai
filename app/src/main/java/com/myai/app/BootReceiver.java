@@ -21,3 +21,4 @@ public class BootReceiver extends BroadcastReceiver {
         } catch (Throwable e) {
         }
     }
+}
